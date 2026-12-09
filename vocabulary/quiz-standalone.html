@@ -738,12 +738,32 @@
           percent: score,
           certId: (this.variant === 'full' && this.certId) ? this.certId : '',
           startedAt: this.startedAt,
-          completedAt: new Date().toISOString()
+          completedAt: new Date().toISOString(),
+          // Score by difficulty level and the missed questions, for the results email.
+          areas: (() => {
+            const names = { basic: 'Basic vocabulary', intermediate: 'Intermediate vocabulary', advanced: 'Advanced vocabulary' };
+            const agg = {};
+            this.filteredQuestions.forEach((q, i) => {
+              const k = q.tier || 'basic';
+              if (!agg[k]) agg[k] = { correct: 0, total: 0 };
+              agg[k].total++;
+              if (this.answers[i] === q.answer_index) agg[k].correct++;
+            });
+            return ['basic', 'intermediate', 'advanced'].filter(k => agg[k]).map(k => ({ cat: names[k], correct: agg[k].correct, total: agg[k].total }));
+          })(),
+          missed: this.filteredQuestions.map((q, i) => ({ q: q, a: this.answers[i] }))
+            .filter(x => x.a !== x.q.answer_index)
+            .map(x => {
+              const names = { basic: 'Basic vocabulary', intermediate: 'Intermediate vocabulary', advanced: 'Advanced vocabulary' };
+              return { cat: names[x.q.tier || 'basic'], q: x.q.prompt, given: x.a === undefined ? 'Skipped' : x.q.options[x.a], correct: x.q.options[x.q.answer_index], why: x.q.explanation || '' };
+            })
         };
+        const body = JSON.stringify(payload);
         fetch(RESULTS_WEBHOOK_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain' },
-          body: JSON.stringify(payload)
+          body: body,
+          keepalive: body.length < 60000
         }).catch(() => {});
       },
 
