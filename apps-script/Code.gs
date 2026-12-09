@@ -631,8 +631,8 @@ function ilRenderEmail_(o) {
 
   // Inbox preview line (hidden in the email itself).
   var nMiss = (o.missed || []).length;
-  var pre = (o.lang === 'es' ? 'Su puntaje: ' + o.percent + '% · ' + o.passText + (nMiss ? ' · ' + nMiss + (nMiss === 1 ? ' pregunta' : ' preguntas') + ' para repasar con la respuesta correcta' : '')
-    : 'Your score: ' + o.percent + '% · ' + o.passText + (nMiss ? ' · ' + nMiss + ' question' + (nMiss === 1 ? '' : 's') + ' to review with the correct answers' : ''));
+  var pre = (o.lang === 'es' ? 'Su puntaje: ' + o.percent + '% · ' + o.passText + (nMiss ? ' · ' + nMiss + (nMiss === 1 ? ' pregunta' : ' preguntas') + ' para repasar' + (o.passed ? ' con la respuesta correcta' : '') : '')
+    : 'Your score: ' + o.percent + '% · ' + o.passText + (nMiss ? ' · ' + nMiss + ' question' + (nMiss === 1 ? '' : 's') + ' to review' + (o.passed ? ' with the correct answers' : '') : ''));
   var preheader = '<div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:' + IL_C.page + ';">' + ilEsc_(pre) + '&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;</div>';
   var before = preheader + open + head + bodyOpen + provisional + stats + areas + sw + meaning + share + next;
 
