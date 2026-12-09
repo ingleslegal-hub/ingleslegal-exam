@@ -532,7 +532,6 @@
         document.getElementById('resultCategory').textContent = this.categoryLabel;
         const lv = this.levelFor(score);
         this.lastResult = { correct, score, level: lv.name };
-        this.reviewFull = score >= 75; // correct answers and explanations only after a pass
         document.getElementById('levelBadge').textContent = 'Level: ' + lv.name;
         document.getElementById('levelText').textContent = lv.text;
         document.getElementById('nextStepText').textContent = lv.next;
@@ -710,15 +709,12 @@
           'Candidate: ' + (this.name || '(not provided)'), 'Email: ' + (this.email || '(not provided)'),
           'Category: ' + (this.categoryLabel || this.category), 'Length: ' + (this.variant === 'half' ? 'Half Exam' : this.variant === 'full' ? 'Full Exam' : this.variant),
           'Score: ' + r.correct + '/' + this.filteredQuestions.length + ' (' + r.score + '%) - Level: ' + r.level, '', 'QUESTIONS TO REVIEW'];
-        this.filteredQuestions.forEach((q, i) => {
-          const a = this.answers[i];
-          if (a === q.answer_index) return;
+        this.reviewPicks().forEach(i => {
+          const q = this.filteredQuestions[i], a = this.answers[i];
           L.push('Q' + (i + 1) + ': ' + q.prompt);
           L.push('   Your answer: ' + (a === undefined ? 'Skipped' : q.options[a]));
-          if (this.reviewFull) {
-            L.push('   Correct answer: ' + q.options[q.answer_index]);
-            if (q.explanation) L.push('   Explanation: ' + q.explanation);
-          }
+          L.push('   Correct answer: ' + q.options[q.answer_index]);
+          if (q.explanation) L.push('   Explanation: ' + q.explanation);
         });
         const blob = new Blob([L.join('\n')], { type: 'text/plain' });
         const url = URL.createObjectURL(blob);
@@ -754,8 +750,8 @@
             });
             return ['basic', 'intermediate', 'advanced'].filter(k => agg[k]).map(k => ({ cat: names[k], correct: agg[k].correct, total: agg[k].total }));
           })(),
-          missed: this.filteredQuestions.map((q, i) => ({ q: q, a: this.answers[i] }))
-            .filter(x => x.a !== x.q.answer_index)
+          missedTotal: this.filteredQuestions.filter((q, i) => this.answers[i] !== q.answer_index).length,
+          missed: this.reviewPicks().map(i => ({ q: this.filteredQuestions[i], a: this.answers[i] }))
             .map(x => {
               const names = { basic: 'Basic vocabulary', intermediate: 'Intermediate vocabulary', advanced: 'Advanced vocabulary' };
               return { cat: names[x.q.tier || 'basic'], q: x.q.prompt, given: x.a === undefined ? 'Skipped' : x.q.options[x.a], correct: x.q.options[x.q.answer_index], why: x.q.explanation || '' };
@@ -787,20 +783,41 @@
           userOpt.innerHTML = `<strong>Your answer:</strong> ${q.options[userAnswerIdx]}`;
           optsDiv.appendChild(userOpt);
         }
-        if (!isCorrect && this.reviewFull) {
+        if (!isCorrect) {
           const correctOpt = document.createElement('div');
           correctOpt.className = 'review-opt-correct';
           correctOpt.innerHTML = `<strong>Correct answer:</strong> ${q.options[q.answer_index]}`;
           optsDiv.appendChild(correctOpt);
         }
         div.appendChild(optsDiv);
-        if (q.explanation && (isCorrect || this.reviewFull)) {
+        if (q.explanation) {
           const expDiv = document.createElement('div');
           expDiv.className = 'review-explanation';
           expDiv.textContent = q.explanation;
           div.appendChild(expDiv);
         }
         return div;
+      },
+
+      // Correct answers and explanations for at most 10 missed questions, picked round-robin
+      // from the weakest difficulty level first. Shared by the results screen, the download and the email.
+      reviewPicks() {
+        const levels = ['basic', 'intermediate', 'advanced'];
+        const st = {}, by = {};
+        this.filteredQuestions.forEach((q, i) => {
+          const k = q.tier || 'basic';
+          st[k] = st[k] || { r: 0, t: 0 }; st[k].t++;
+          if (this.answers[i] === q.answer_index) st[k].r++; else (by[k] = by[k] || []).push(i);
+        });
+        const order = levels.filter(k => st[k]).sort((a, b) => st[a].r / st[a].t - st[b].r / st[b].t);
+        const picked = {}; let n = 0;
+        for (let round = 0; n < 10; round++) {
+          let any = false;
+          for (const k of order) { const l = by[k] || []; if (round < l.length && n < 10) { (picked[k] = picked[k] || []).push(l[round]); n++; any = true; } }
+          if (!any) break;
+        }
+        const out = []; order.forEach(k => (picked[k] || []).forEach(i => out.push(i)));
+        return out;
       },
 
       buildReview() {
@@ -810,16 +827,18 @@
         this.filteredQuestions.forEach((q, idx) => { (this.answers[idx] === q.answer_index ? right : missed).push(idx); });
         const head = document.createElement('div');
         head.className = 'review-head';
-        head.textContent = missed.length ? `Questions to review (${missed.length})` : 'You answered every question correctly.';
+        const picks = this.reviewPicks();
+        head.textContent = !missed.length ? 'You answered every question correctly.'
+          : missed.length > picks.length ? `The ${picks.length} questions to review first (${missed.length} missed in total)` : `Questions to review (${missed.length})`;
         container.appendChild(head);
-        if (missed.length && !this.reviewFull) {
-          const lock = document.createElement('div');
-          lock.className = 'review-head';
-          lock.style.cssText = 'font-weight:400;font-size:.9rem;border-left:3px solid #C9A96E;padding-left:10px';
-          lock.textContent = 'Correct answers and explanations unlock when you pass. Study these topics and try again tomorrow.';
-          container.appendChild(lock);
+        picks.forEach(idx => container.appendChild(this.reviewItem(this.filteredQuestions[idx], idx)));
+        if (missed.length > picks.length) {
+          const more = document.createElement('div');
+          more.className = 'review-head';
+          more.style.cssText = 'font-weight:400;font-size:.9rem';
+          more.textContent = `You missed ${missed.length - picks.length} more question${missed.length - picks.length === 1 ? '' : 's'}. Focus on the difficulty level with the lowest score.`;
+          container.appendChild(more);
         }
-        missed.forEach(idx => container.appendChild(this.reviewItem(this.filteredQuestions[idx], idx)));
         if (right.length) {
           const d = document.createElement('details');
           d.className = 'review-group';
@@ -2821,22 +2840,10 @@ function downloadCertificateFile(){
 }
 function certRegister(D, webhookUrl){
   if(!webhookUrl) return;
-  // examKey lets the server allow one report-eligible attempt per exam every 24 hours.
-  const examKey = (typeof TIER_LABEL !== "undefined") ? TIER_LABEL : ((typeof app !== "undefined" && app && app.category) ? "vocab:" + app.category : "");
   fetch(webhookUrl, { method:"POST", headers:{"Content-Type":"text/plain"}, body: JSON.stringify({
-    type:"certificate", id:D.id, kind:D.kind, name:D.name, email:D.email, exam:D.exam, level:D.level, examKey: examKey,
+    type:"certificate", id:D.id, kind:D.kind, name:D.name, email:D.email, exam:D.exam, level:D.level,
     percent:D.pct, passMark:D.passMark, correct:D.correct, total:D.total, issuedAt:new Date().toISOString()
-  })}).then(r => r.json()).then(j => {
-    if(!j || j.error !== "wait") return;
-    // A report was already possible for this exam in the last 24 hours: no report this time.
-    D._blocked = true;
-    const es = (typeof IL_CARD_LANG !== "undefined" && IL_CARD_LANG === "es");
-    const msg = es
-      ? '<div class="ct">Proficiency Report</div><div class="headline">Su informe estará disponible en 24 horas</div><p>Aprobó, pero ya presentó este examen en las últimas 24 horas. Su puntaje quedó registrado. Vuelva a presentarlo después de 24 horas para obtener un Proficiency Report verificable.</p>'
-      : '<div class="ct">Proficiency Report</div><div class="headline">Your report is available after 24 hours</div><p>You passed, but you already took this exam in the last 24 hours. Your score is recorded. Take the exam again after 24 hours to earn a verifiable Proficiency Report.</p>';
-    document.querySelectorAll(".certcard").forEach(c => { c.innerHTML = msg; });
-    document.querySelectorAll(".ilcard").forEach(c => { c.style.display = "none"; });
-  }).catch(() => {});
+  })}).catch(() => {});
 }
 /* Shows the results-screen card and registers the certificate once. D must be complete. */
 function certCardHTML(D, webhookUrl){
