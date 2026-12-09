@@ -3288,35 +3288,52 @@ function ilBlobToDataUrl(b){ return new Promise((ok, no) => { const r = new File
 /* Uploads the preview card (and the name choice) once the report is registered; again when the choice changes. */
 function ilShareSync(){
   const D = ilCardData();
-  if(!D || !D._reg || !IL_SHARE_BASE) return Promise.resolve();
+  if(!D || !D._hook || !IL_SHARE_BASE) return Promise.resolve();
   const style = _ilNameStyle, key = D.id + ":" + style;
   if(key === _ilUploadKey && _ilUpload) return _ilUpload;
   _ilUploadKey = key; _ilUploadDone = false;
-  const run = D._reg.then(async () => {
-    if(D._regStyle !== style && D._hook){
-      await fetch(D._hook, { method: "POST", headers: { "Content-Type": "text/plain" },
-        body: JSON.stringify({ type: "sharename", id: D.id, token: ilShareToken(D), nameStyle: style }) }).catch(() => {});
-      D._regStyle = style;
-    }
+  ilShareButtons(false);
+  // The spreadsheet record follows in the background; nobody waits for it.
+  if(D._regStyle !== style && D._reg){
+    D._regStyle = style;
+    D._reg.then(() => fetch(D._hook, { method: "POST", headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({ type: "sharename", id: D.id, token: ilShareToken(D), nameStyle: style }) })).catch(() => {});
+  }
+  // The share page and its preview card go straight to the share service: ready in a second or two.
+  const run = (async () => {
     const img = await ilBlobToDataUrl(await ilOgDraw(D));
     await fetch(IL_SHARE_BASE + "api/card", { method: "POST", headers: { "Content-Type": "text/plain" },
-      body: JSON.stringify({ id: D.id, token: ilShareToken(D), img: img }) });
-  }).catch(() => {}).then(() => { if(_ilUpload === run) _ilUploadDone = true; });
+      body: JSON.stringify({ id: D.id, token: ilShareToken(D), img: img, report: {
+        name: D.name, nameStyle: style, exam: D.exam, level: D.level, kind: D.kind, percent: D.pct, correct: D.correct,
+        total: D.total, skills: (D.skills || []).map(s => ({ n: s.n, p: s.p })), lang: IL_CARD_LANG, issuedAt: new Date().toISOString(),
+        url: (typeof EXAM_URL !== "undefined" ? EXAM_URL : (typeof app !== "undefined" && app.EXAM_URL) || "") } }) });
+  })().catch(() => {}).then(() => { if(_ilUpload === run){ _ilUploadDone = true; ilShareButtons(true); } });
   _ilUpload = run;
   return run;
+}
+/* While the link is being prepared the LinkedIn button says so; it switches back when the preview is ready. */
+function ilShareButtons(ready){
+  document.querySelectorAll('[onclick^="shareLinkedIn"],[onclick^="app.shareLinkedIn"]').forEach(b => {
+    if(!ready){ if(!b.dataset.label) b.dataset.label = b.textContent; b.textContent = IL_SHARE_T.preparing; b.style.opacity = ".75"; }
+    else if(b.dataset.label){
+      // If it was clicked meanwhile it already says "Text copied"; leave that.
+      if(b.textContent === IL_SHARE_T.preparing) b.textContent = b.dataset.label;
+      delete b.dataset.label; b.style.opacity = "";
+    }
+  });
 }
 /* Opens a share link once the preview card is uploaded, so LinkedIn reads the finished preview.
    The window opens straight away (inside the click) so pop-up blockers allow it. */
 function ilOpenShare(url){
   const D = ilCardData();
-  if(!D || !D._reg || _ilUploadDone){ window.open(url, "_blank", "noopener"); return; }
+  if(!D || _ilUploadDone){ window.open(url, "_blank", "noopener"); return; }
   const w = window.open("", "_blank");
   if(!w){ window.open(url, "_blank", "noopener"); return; }
   try{ w.document.write('<p style="font:16px system-ui,sans-serif;padding:24px">' + IL_SHARE_T.preparing + "</p>"); }catch(e){}
   let gone = false;
   const go = () => { if(gone) return; gone = true; try{ w.opener = null; }catch(e){} w.location.href = url; };
   ilShareSync().then(go);
-  setTimeout(go, 8000);
+  setTimeout(go, 6000);
 }
 function ilLinkedInShareUrl(u){ return "https://www.linkedin.com/sharing/share-offsite/?url=" + encodeURIComponent(u); }
 function ilNameStyleChange(sel){
