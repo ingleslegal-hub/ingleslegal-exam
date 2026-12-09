@@ -67,6 +67,8 @@
       }
     };
     s.onerror = function(){ if(done) return; finish(); show("bad", '<div class="st">Could not check</div>The verification service could not be reached. Please try again in a moment.'); };
+    // Without Google cookies: visitors signed into more than one Google account otherwise get an error from Google.
+    s.crossOrigin = "anonymous";
     s.src = WEBHOOK + "?verify=" + encodeURIComponent(id) + "&callback=" + cb;
     document.head.appendChild(s);
     setTimeout(function(){ if(!done){ finish(); show("bad", '<div class="st">Could not check</div>The verification service did not respond. Please try again in a moment.'); } }, 15000);
