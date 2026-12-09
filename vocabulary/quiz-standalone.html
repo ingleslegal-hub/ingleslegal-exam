@@ -3187,7 +3187,7 @@ function ilOpenShare(url){
   let gone = false;
   const go = () => { if(gone) return; gone = true; try{ w.opener = null; }catch(e){} w.location.href = url; };
   ilShareSync().then(go);
-  setTimeout(go, 8000);
+  setTimeout(go, 20000); // registration and upload each go through Apps Script, about 10-15 s in total
 }
 function ilLinkedInShareUrl(u){ return "https://www.linkedin.com/sharing/share-offsite/?url=" + encodeURIComponent(u); }
 function ilNameStyleChange(sel){
