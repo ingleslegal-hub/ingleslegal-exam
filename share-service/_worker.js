@@ -156,6 +156,16 @@ async function uploadCard(request, env, ctx) {
   const head = atob(m[2].slice(0, 8));
   const isJpeg = head.charCodeAt(0) === 0xFF && head.charCodeAt(1) === 0xD8, isPng = head.charCodeAt(0) === 0x89 && head.charCodeAt(1) === 0x50;
   if (m[2].length * 0.75 > MAX_IMG_BYTES || !(isJpeg || isPng)) return json({ ok: false, error: "bad image" }, 400, h);
+  // Exam pages cached from before the fast path send no report: check them with Apps Script as before.
+  if (!body.report) {
+    const res = await fetch(APPS_SCRIPT + "?share=" + encodeURIComponent(id) + "&token=" + encodeURIComponent(token), { redirect: "follow" });
+    const check = res.ok ? await res.json() : {};
+    if (!check.found || !check.tokenOk) return json({ ok: false, error: "not allowed" }, 403, h);
+    const bytes = Uint8Array.from(atob(m[2]), c => c.charCodeAt(0));
+    await env.CARDS.put("card:" + id, bytes, { metadata: { type: isJpeg ? "image/jpeg" : "image/png", v: Date.now() } });
+    await caches.default.delete(new Request("https://share-cache.ingleslegal.internal/report/" + id));
+    return json({ ok: true, url: new URL(request.url).origin + "/r/" + id }, 200, h);
+  }
   const report = cleanReport(id, body.report);
   if (report.percent < report.passMark) return json({ ok: false, error: "only passed reports are shared" }, 400, h);
   const th = await sha256Hex(token);
