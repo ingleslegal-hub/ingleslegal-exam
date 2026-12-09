@@ -311,7 +311,7 @@ function render(){
     card.innerHTML = `
       <div class="eyebrow">Free &middot; No cost to try</div>
       <h1>${PATHWAY_NAME} Exam</h1>
-      <div class="sub">This exam covers the core content of the ${COURSES.length}-course ${PATHWAY_NAME} pathway, and your results include a score for each course. Correct answers and explanations are included in your final report.</div>
+      <div class="sub">This exam covers the core content of the ${COURSES.length}-course ${PATHWAY_NAME} pathway, and your results include a score for each course. Your final report shows your score by course, with correct answers and explanations when you pass.</div>
       <div class="field"><label for="inLength">Select length:</label>
         <select id="inLength" onchange="lengthHint()">
           <option value="full" ${pre === "full" ? "selected" : ""}>Full Exam (${ALL_QUESTIONS.length} questions)</option>
@@ -390,6 +390,7 @@ function render(){
     const score = scoreBetween(0, completed);
     const pct = score / completed;
     const passed = pct >= PASS_THRESHOLD;
+    state._reviewFull = passed; // correct answers and explanations only after a pass
     const rows = [];
     const fullBatches = Math.floor(completed / BATCH_SIZE);
     for(let bn=1; bn<=fullBatches; bn++){
@@ -566,8 +567,8 @@ function reviewItem(q, i){
     <div class="rq">Question ${i+1} &middot; ${q.cat}</div>
     <div class="rs">${q.stem}</div>
     ${ok ? "" : `<div class="ra bad"><strong>Your answer:</strong> ${given === null ? "Skipped" : L(given) + ". " + q.opts[given]}</div>`}
-    <div class="ra good"><strong>${ok ? "Your answer (correct):" : "Correct answer:"}</strong> ${L(q.a)}. ${q.opts[q.a]}</div>
-    <div class="rationale">${q.fb}</div>
+    ${(ok || state._reviewFull) ? `<div class="ra good"><strong>${ok ? "Your answer (correct):" : "Correct answer:"}</strong> ${L(q.a)}. ${q.opts[q.a]}</div>
+    <div class="rationale">${q.fb}</div>` : ""}
   </div>`;
 }
 function reviewHTML(completed){
@@ -579,6 +580,7 @@ function reviewHTML(completed){
     html += '<div class="filterrow">Filter by topic:<select onchange="filterReview(this.value)"><option value="">All topics</option>' + cats.map(c => '<option value="' + c.replace(/"/g,"&quot;") + '">' + c + '</option>').join("") + '</select></div>';
   }
   if(missed.length){
+    if(!state._reviewFull) html += '<p class="sub" style="border-left:3px solid #C9A96E;padding-left:10px">Correct answers and explanations unlock when you pass. Study these topics and try again tomorrow.</p>';
     html += `<p class="sub">Questions to review (${missed.length})</p>` + missed.map(i => reviewItem(QUESTIONS[i], i)).join("");
   } else {
     html += '<p class="sub">You answered every question correctly.</p>';
@@ -772,11 +774,13 @@ function downloadResults(){
     const given = state.answers[i];
     const givenLetter = given === null ? "SKIPPED" : String.fromCharCode(65+given);
     const correctLetter = String.fromCharCode(65+q.a);
-    lines.push(`Q${i+1} [${q.cat}] — Given: ${givenLetter} | Correct: ${correctLetter} | ${given===q.a?"CORRECT":"INCORRECT"}`);
+    lines.push(`Q${i+1} [${q.cat}] — Given: ${givenLetter} ${pct>=PASS_THRESHOLD ? "| Correct: " + correctLetter + " " : ""}| ${given===q.a?"CORRECT":"INCORRECT"}`);
     if(given !== q.a){
       lines.push("   " + q.stem.replace(/\s+/g," "));
-      lines.push("   Correct answer: " + correctLetter + ". " + q.opts[q.a]);
-      lines.push("   Explanation: " + q.fb);
+      if(pct >= PASS_THRESHOLD){
+        lines.push("   Correct answer: " + correctLetter + ". " + q.opts[q.a]);
+        lines.push("   Explanation: " + q.fb);
+      }
     }
   });
   const blob = new Blob([lines.join("\n")], {type:"text/plain"});
@@ -2811,10 +2815,22 @@ function downloadCertificateFile(){
 }
 function certRegister(D, webhookUrl){
   if(!webhookUrl) return;
+  // examKey lets the server allow one report-eligible attempt per exam every 24 hours.
+  const examKey = (typeof TIER_LABEL !== "undefined") ? TIER_LABEL : ((typeof app !== "undefined" && app && app.category) ? "vocab:" + app.category : "");
   fetch(webhookUrl, { method:"POST", headers:{"Content-Type":"text/plain"}, body: JSON.stringify({
-    type:"certificate", id:D.id, kind:D.kind, name:D.name, email:D.email, exam:D.exam, level:D.level,
+    type:"certificate", id:D.id, kind:D.kind, name:D.name, email:D.email, exam:D.exam, level:D.level, examKey: examKey,
     percent:D.pct, passMark:D.passMark, correct:D.correct, total:D.total, issuedAt:new Date().toISOString()
-  })}).catch(() => {});
+  })}).then(r => r.json()).then(j => {
+    if(!j || j.error !== "wait") return;
+    // A report was already possible for this exam in the last 24 hours: no report this time.
+    D._blocked = true;
+    const es = (typeof IL_CARD_LANG !== "undefined" && IL_CARD_LANG === "es");
+    const msg = es
+      ? '<div class="ct">Proficiency Report</div><div class="headline">Su informe estará disponible en 24 horas</div><p>Aprobó, pero ya presentó este examen en las últimas 24 horas. Su puntaje quedó registrado. Vuelva a presentarlo después de 24 horas para obtener un Proficiency Report verificable.</p>'
+      : '<div class="ct">Proficiency Report</div><div class="headline">Your report is available after 24 hours</div><p>You passed, but you already took this exam in the last 24 hours. Your score is recorded. Take the exam again after 24 hours to earn a verifiable Proficiency Report.</p>';
+    document.querySelectorAll(".certcard").forEach(c => { c.innerHTML = msg; });
+    document.querySelectorAll(".ilcard").forEach(c => { c.style.display = "none"; });
+  }).catch(() => {});
 }
 /* Shows the results-screen card and registers the certificate once. D must be complete. */
 function certCardHTML(D, webhookUrl){

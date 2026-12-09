@@ -224,6 +224,7 @@ function saveCertificate_(data) {
     if (!/^IL-[A-Z0-9]{1,5}-[A-Z2-9]{8}$/.test(id)) return json_({ ok: false, error: 'bad id' });
     var percent = Number(data.percent);
     if (!(percent >= certPassMark_(data) && percent <= 100)) return json_({ ok: false, error: 'not passing' });
+    if (data.examKey && ilTooSoon_(data.email, data.examKey)) return json_({ ok: false, error: 'wait' });
     var sh = certSheet_();
     var found = sh.getRange(2, 1, Math.max(sh.getLastRow() - 1, 1), 1).createTextFinder(id).matchEntireCell(true).findNext();
     if (found && sh.getLastRow() > 1) return json_({ ok: false, error: 'duplicate' });
@@ -414,6 +415,7 @@ var IL_F = 'font-family:Poppins,Arial,Helvetica,sans-serif;';
 var IL_LOGO_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAtAAAAC5CAMAAAA27fgVAAABgFBMVEUAAAD/2IH++On+/vz/2IH/q0b//3/tzf///wD/2IH++en/2IH/f3///67/2YL++ej/qVP++ej/2IH/1ob++en++ej/AAD++en/137/133/vn7szP//q0bty///qkf/qkf/y5fx1f//fwD/q0b/44ju0P//137t0f///tL/qqr/y3UAAP/+5Ov/v7///1X/AP//tUj/f///vD7/5X1/f///mzj/qT30v///l0ztzf//sUj/7NvSzP//13///JbY2P//2dnbuf//fzj/qv/Uqv//zMx/f3+qqv+/v//MzMz/VVX/qn//zDP/2H//1Kr/4IMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADh7VxYAAAAgHRSTlMAu+0ExZUCVgFRL40CAzBRBc5wFrCPAW4tEgQxcBIvUgYPAqEQU0gtBgMKAQoEAwENAgcNAggSCApgJw4IawcIBwcEAwYFAgMEBQMGBZAGIQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAxkr9YAACPeSURBVHja7Z0Hl+K4soDFyK2WccAkA9NM6tw9PT1pZzaHG15O///fPEk2YEtVsgw0A4zqnLtn7zbYwv5cLlUkpFkoOTt9I/7pxcsxiOT59PSFJ9rLkfD8QvD88xn56K+Fl2Pg+c9TKQ/+Ung5Cp7fKJ7/5i+FlyPi2e8JvRwJz1eS5xvPs5ej4PlHpZ/PPM9ejoFn+sLz7OWYFPSNtze8HFlAxetnL8cUUPE8ezkWA7oIqPxIPdBejsfgeEHe+2vh5WgMDr8h9HIsPMuIyhlub+T+Ink5JAtaGdC/WT7C/VXycmAeaDSDIyfxF0+0l2MxoHOezU8yEvsr5eWQUuxQA5qR+cXJyVdy7q+Vl4MA2p4yysjLEymZtzq8HI4BjYYIY5KdFPLVE+1l7+X9+x+tPJ8veT45+Sn33jsv+x8ilC7oN/Qtgb11K55fxV5DezkAD8eVVNBwyJvnS54v5t7i8HIgIRXM4Mg5mS8VdMY90F4Ow2WHtZWJyasVz15BezkQnjGDQzjsLpYbQu+G9nIoLjsKA13ZEF68EnR78XIgCho0OPj5h6UB/coHvr0cTFb/P1AD+sLz7OVw5L1S0FdIzPu8jHgLmfNzH1HxciAKGjM4KhGVLPcODi8HYkEjCpqf/7Q0oF9CBod3Sns5JAVNlwb0BWhAc+LLD73so4vjNxDMSkrSPKc58OXZZ79R9HIwCvo8XhocH4AIISezqDPzrmkvBxL05iuP3UsgQsjZfRQEndeeaC97pqCvXoB/5B9WG0IA2oQMgk4n8DraC9kzHzRcGLvKSZr/HfBAJyQVPEuihyTzl9LLHgUJf7OHVC5eAga04LmjgFZEex3tZX8saFBBV3I45l9yIAVvwXNhdXjvnZd9acVx9VtDDgeQA13lWeno3BPt5dvLx0JB/2CLeUMhFU7uKzwLoqPMu6O97EclIRz1Pl8p6K9GfDundFDjuZN6m8PL3gRV3kJlsV9PcBc0YzWeO0Hod4Ve9sXiaFDQc9CArvM8YN8LzwkJO1H1t0d7pqJovy7dI3x1UtLTfmXNx/E30lJBn+fDugE9+H4KZ5+LYFJNOnt2q7vP6nKkQGu/stpc5qbBgv5v448ZqRvQEdlC6xlWF7q3QIf1l5MHen+AJhRL47C6OO7q9zToTPn3Y0B7oPcX6LIf9A9v2/mgOZ1FQd3BsQWP3WxalTSd7en0Cw/0PgONJ45aFHSm3dKUPG68wpgM65apMGMyD7QHup3J8XCF+DjOyS9oo6ScD2sKerAN/SyA7tTEA+2Bbgt00V3mzL4lfGX4L2htRxhE94xvBejAA+2B3gLQcG3sTysFfa6jN60Z0LOtVGB5oD3Qm5sc/45l9sdLi2Nu1BHGdQUdboc7D7QHelOgCx8HZnFgW0KZZFfDbjsOOw+0B3pzoDEfR06+oFtCVlXQwuDYUluO/QSaa8EeD/Q6jcfr8tRAQ1GVeFmpMtct6Jz/UXFxBNfbSknyGtpr6I1taBVV+dFaSmikcbDq7dyegt5LoEWPhrQuHug1ltPrVqS3ndVAQC9MaGs3u6/GH2dPoqD3EuiEXAedShJSEHmg28odGddXM35CoG+aLA5wS1hV0PecHjHQjGg535HcUHig261nVF/N5AmBlib0Q4PFQW1bwi0m9e8h0Dm/i7Skb/l7PdCtdoT6ap4O6MKEhm4k+TRHMvtpNUC9RQt6L4HOtCIG+QA/90C3XM1EW03vqYAucvtvwMzRD8t+/edGtUZNQd+RIwaaskhbUuo19KYKuk+fDuhmp53RD5rT1T2WCpoeMdBMA1f84EtvQ7ddjLYlfDbazmJAoG+UCU2BO7lITNL7jbKaxbHVstjNgeZK1nbRKamE+WM662grUib02kDnG61v8X3+NEBvIewBHEL8n34bi4M7rwKyoX+QiRzgV7OlCW3d9l9usy/0JkBzypLls5Ul7ZL/KMtWXyY8yYpiMq5VmSkFrVrptAVarI4llZ8i/k/b8jLx+x4XX8nFb6VbBJqyGkGUJnetlxcn9UOU/0/8c6QraIxWcd7qIZIGrCGg3yD9C5ZeaGAkYaU0NojoNutiG4Hmegh6+dvKj70eCpkVzMSuke1scdVm8tvDu/KInD7qBsfyjdQKaPG4LP9VnuCPBdUZdX/giuvM1ApfFwvP0BrOVkAzmiy3R1XVmLirapokmopeHc7YESJrWZ64rqApvgwIaCwziVVMaIbnJW25Ece6GlrinM2m4SAqWgtEg3B6Ke+UwynV8WdpOFh8uRNFg+vpZ/VXg+eofI7cgebqXTEcTq/lGaLiBNFgEKb3ilSXJarfMaz8PvH9dFbUFNMNgU5osW/rTcajkeoFMBqNxpNuoV6Zm52h/tmVRygOIY4x6RWHMAxo0GdHi2WIQ4yXRxCrKI+BKXRUQ1NLbv8HraqvXno13OpeowFoLm5qJQTNVs8YmYVRR+srMEhJ49MmcXidDvTvim93onD2eaDzLH4vbwe0XMEsHHSMM4hzROFQAt+wRF48cMYaxdenM8X0BkBLxUp7Y90oUIbBpPuAslQ7F3aI/qj30DX++4jeUeiJuJ2M+tAxxhJqcBkQ0HhyP2ZCUxJVLY7m3yteGe+om2XSALSMQldu6GWxbvGP4aATaOzJ/zCY2WcZSVYEzQXAxtdVE3eD57hVcpL49OsCxU4HPEWUlshiV0T87f+QI5SPndy6rgm0uHu8O36GSn9CC+btOHfHffQIxl9GpguCqieijy9j3AVvJAT0mcpMAj78CTGhc1LZ9zcm9rN3zDCRNgG6RlFRZp6R52EHBEasM0zwPatUjWmEfHUBTEfr3MdaZdsxfG3Lc0ikY9xrWCwxQL8uHtspMe6CG9Div/RGz+wiWErwG0fvBIpNh2hwQQsu6KTf8LVRF1DSCNBQtcoqM8lqQjdUXtHCLuoJ6f5IHF5frYAOpmIxgsr7CCcmiNA5GYoVK2yGwl/x7AR0LhyczWcIgsE9skbx41KnA8yIFgxwAlqANHZAcII/cC5PhKHyqXmMvtsymIMfWga+qa1rv57bXzWhxRbJamuI/y3tor4wyRqRbgd0WNgMHasGxJ45AdvAGWelCIfV154D0GJtYcflDEE0BV90wt3seIBOqEHnArT4TN+JwjEW13N8IuoWDF33GCPgWTCAxvaE2XJP+JO2J6x6ocsgA6qddfNs3IR0O6AHAivWRGUA71tZw4Ogidq+VR0KzUALngeOZxBNp4ALyQlzPkAQ1X+lA9CJ6U5DUXpA9mSOT0RpCPcoMcwXaiTi2YimdF2gl4Pc5rnR4TxyMaEBnEtTyLZNawv03fMoaNZ/jyzfjGdxJt0H2Ah0zl9H7vZMxTpfXekkarHEOtHNQFN3nhVK3GFLZpUeZHNSetvCZBmTRqDRAtnSyXGhp9rF5LJmQlO0neuk5furPdARc9KBgK88JrM2+lkQTZOWJVjMWT/D75GctuFZEV0JszQC3YpniVKyIc9wvLvlMnr6jzCAxlKTCF86OTLtPk0riUl4CAd/kdg6FbcDulPrDWKRoWZG83gGwVJxQgMPBW0FdDue5Q9N6q0i2h6g/tw2Ab05jeYZHI6RbPhQ9OtGBwD0Dey1qzo5Yu1GXVf2hAiajNheJBai27ntOgM3NSsshqyRNuUUFgE4GYyDkJ7WL0QD0Hor+NbvESPLz+m5pY5At6dRoBRrw0jAWywCfGMZcUSOwRrySptdHbRRQ0OjVTiaO6rtCe+QjKtRw8VhWwHa0UshPR28dh1mwGcG6eUiVyU1nxQRQmoBNKfDDhJKwd8CVaODA0vUI6HAc8tcgaajtup13PS2V16M7iIdowu588YaL2ZeaaPQ6mMPAn0FmRwx6rWrxQlDOIrUuE60RLIl0ODNhrVfZlXQypUrnTtS5L+kpgqv7xfsQIP2gnwFDH4P03QahlBks+oyMrOi5BfCRdAfPkBn5mhyYG96mTwhZQJF7fS3vQnsRIUdRFS4yFQCkNbtHoqvoTeZTEYNKhq1oaHUJDgZmtfqvaeg187BH9RF4qnrAq1YGYTiPoP2Qt29eG5oP+XHXaVzUpkdAaTZZa5A14NPq8DMdLWKWWrG1S+r1zoy/hy+rl4qEVE3iF65SqxAAwnKUr32qqiM7VoIsFmEJbnKz1PZcg9juyYDQOn3ajyYz0TNigaAlnEVa6NzDWhacw/M4AB7s2EkfjzbItCBchMXchlGgO76o/Iz7swiFBHYoNpgDJ1J4VPh7kCbWU2DcFamQQuRudfDyHxkkkrVpl5XIH5hskicVcnbs0GAmuF2oAGNM5I4FwnIQhIoekdrOn4ChLR1pxr4IZuWly6wxSIS9XT0bLrQHehlV7v5F7ynXdB5DQwJok72WR/O7FgLaKVfxXcTISpreGrar1U3b25ovxR4YTw3sK+5im1AG12ulZ9ZvAPivPpbkoHxWzm2pwxCPV+DPxpavPIisgENKWjdSUyBoMmkpuNHBqoJEFsbW3HU1zHSDwIkU08I3QjonKO79yCKnVL6kO1qsiWg1bDPlYIVWe/mC79uL2g+aMFBAjZHiSwfswENlLlMyV3G9d/KzAcrhqcjyG6YsZn6qv+QyA1o8w71yDva+KIVzHLU+p3AyXw6snUcaXN4nr7r41aLO9CcIC0M6kBDU9yg3QK0/yBb0tCBqV9Nl1cVRqrxLvZSYG4ry6e6n4M7Ac1Ne0F1Pmia8ljRsPovCAYcTHpO1wN65LJJT4yPrXzRd+bhwTeuYSVXz8R0oEfUIfJStVrcgc7XBtp8j7hmEa6roafGbBdKLzvoy9icFhoh0xWrxe2G888CtAkq0m2Y6u+Azj3WrQkGmr/WBq27AB0DqhdyoybG51Y0GqD2HRsYjGzvALCSRf/Q7oF29JV3twM06Do0NmVBVDUIruuwXOcJcekBVtsDW4EeGNY3mPJyx68D/eFkWPsxOIMz0iYsOQBtN0uJxVndx7eVqCNWO0bFbDkQoJ1zuMDK39ZAi4gxUO8BuCgs0ZkUSRk0zlb9oM2GprrincE3+9wYkbQw9aFnAlykcGlfLyQM04qRiwKdmDs1OAPynYHLcktHXZsv6uZNHcdubayxG9DPdq6hHWNQ/QeyDaDhG61nulUdMgCnsRPQgRvQRhzSlmRr7DtjpL2NSKZrM9YUB5qSv3TfAkeznTEj2ugmivWqM56eut/utirgY8UME3a3QFPyH/0dAi02audOHUNtQE+3C3QC+PuQJNtHY5mlvzwzn1zlm2T664hlFXlkTkA7N06k/zpCcu62BDRx6Vz1rYH+dadAI431DLdXDejrADRcHUyO2AFoM6qCJtmaKUxlPgeQ2yQsZBUq5JlLCx0c6MSAAG1jZNA4QjU0bnJYga4OqYDfE98c6J2aHEHnM+yh0FuGVoE2YL9GFKhBphvQpu8iw8Y7m3NGy4eLGqGZAumB6uUhoKYbmBwT144d72gP2ZDdbWBD8wPT0O92CTQ2vpZZgU4DJxOX65G4e8eawijouI0Io0aMZzUMAUnYFjkrRYcZe68zm4YeY74LQ0PnPdenAgHaMMOdgK6obZHm9K2Bpjs0OYTF8YgAPUWBpuSzUSzioj6Dzn+5+KFzcfjAWhtQlXvjs8yeDr1qUENsaNg09Ah3DevSRdwcht3Sd2xtNHKAWf8v2wDaMVKY8zalKk8ANOZxswENUAT6DxgfWDQtCjQwrtwmiEOE1yrdIEUdpp9lhiBvCbTIlugbKfm4IOY2cHhGXRLjrbNVWJGsJ9uSiQzWQsw1rAX0coasCXS4LbfdX98KaO5mE1Cmcf+7Uy6HmToa2ATz8HFirygMig41gOOjCejbFpXaz1Cgad+BVGoJNmKq+dduQ6ePNYF+CQNdzVMIokvePrnfFrhv7eVIURvaAjTkK3nukG137aSh2xdfIdkcjYdRanoIN7ezAE03AHrpnTNTKqFGNiYMPSwoWbZqRIq3tgg0N0bIVipWAAdr4lr22CPfCmjDhaCSO+vJcEA+dL0u+4mAXr0sYoeiQqnhf5d7RM5cgY7b17aCQBu3WeVDU63P0MQpg0c57LqTUd+xCKsJaEJazKNgvAI04PDabXLSWkADgeVOyGTXWiab49NYVWGFlvwmG9DZloAWv8ypR0PZ3C7OXYGmWwHazKnu96oOikS1zXKqvRP/6aFFQzE70EgJlgXoBg0NpAq4p3LsDOghELWo+jqY2VJOs9ctQF9vB2i5X3FrBCZsjynRa1ifREOPbUnVRdXLUn4FOtYBpXey3eOk36pMljZ0TrqxFclagYZCEs4J/tvIh14PaKiGVSq6MBUd/GeyMzlQxaW1bNgB0OKEU8dukkbDR4sNvR2g4cJx0e6rS0XfMNm4vO9UHN263WMD0C8woH9BgQ4bGs3ssgRrbaBTpCG09m/VADl3A5ptD2j576FjrwbZZjXeKdDogfp995uekNtx60YGawBN+Ic5BnRT5ySnS4bsdncENG6fYp2YjXZiu9DQYp1x0cs9aNvc7umBbtvFa7MGqJsDvSgqNIGuRFY6iEdxvJ7BsTugOX3ernGcER63AD3dHtBKSQ/DyIVplWG6Q6Bdd0sWJbYOz+sCnS9ChZ/qmTU0rxbMpYSSNeq+R1hT3V0BLSNxUbABzzagjczPFmLGeFR11H3qoKeD6Dl7Yi9HvTcHbdUdGuR5jTU0A31m09Anf9dSxapva2QGVlP8u49Op9gZ0GKNzLXfeSCzMXJXoPVTi6chdZZpCoYsYzUDa9CkqF36cphejnHPXbTOR5RNnkY/i0lBonFSedLWQJ/+0zaSwgC66ogeYEPFbERbBj3vDmi5cKcW0UEAvofcAyvCF0Q2HzjOisFug05gGbiy+pUWoG8Nrbv20FjiOE2iGJFihFPgILyYB0cf1k5OKmesvMWB/mJo6LDTONXtbhftdDfaFKrxV26TVcAJKJbkJD3EGLJ75ipx0/DO2WIGXcfaw69F6Huc3CaOQuueQXILz4N7BjX4om4x5XE3KftxqOiMWFt7oE9/swBtNIiuZ5OlaGL3LeIt317D803cdnnqsNFaTFaBzCoU6HMjxxlsyrFqVV0Ta+J+voQ6hFv+itY/5aByW9X3qMUgeapJVT0/OMZDZNM8YIIVpKDlgAdSP0/LIlly9jPY8TzPS7+dATStNmULBjlDR1JQZCTFHfnGQMcOAYsi71h22M3ADE1Lgv9jJ3CtkW0vvJyyPIQd1DM8v3OdfGjbdEI3Y0ONGHRsgagUOaUbVX2XQ1Z+QKcGXbz6wsh6U4NkwknfnJ+4taFB6wItY0NBgx9CjglS5U5YwjEONJCdasnEv5zOKjKduQ8nB7tSLuoj21Ss/GVR0bRbE9pmdFVfDj6jBJ0COwZsUYdRhA1A0wagT04+WVKihUrgqNkX08rIXLFv7dHtjnVbE2hqNh9VnfuXIrryTmf3xZBtFEUc6Ngo5b7HagrNll8Lt11eE9CkJsCudpmMsJWaQrT9Bk3MCQ2jcVUmckr3rbpn2CBaI7sJnnVrcN8A9AsEaLzlOam2bgumtvfpYqj54tne7uDN9YCOjbD3IKWwY8FW/YYDbTqipygxKNBOejqGmug1A+1c9S1azYzAgBjQfKkL3/876lwjNoJaZgJZfQ4mx+kLClQV0hLoV0ahFe0EUEsibFOh/9u3BZpqPT9lo1pS7W6hGjg3jia3AW20ws2zVkCLZ65apfU/0eB/YasFavfYDDR1riJBgDY9JV1z+yic1NRqhBvPFXWztO1A03+7gedg5eSnMlb4Sr+Y57Viu9Q6HHm1UyZbGV6/MdBmhdRnlqyxK7JVfX82utxivx4oY2elkV+z6Gcw0Dk1OwNnjV4OZrSsQ5bHjXKtXgm00aqRUtJ2VzlxmerwzkwYaQBaOaJ/A8v7VjYHxZteBGGcbW8PvwugdRAvCd0u0GY54BDbaJhdRhdA24Yewcm8rkC/c62LAoZUdUugdUdJe5XgZspDvdmbgL5RRnSbHP+8OmclwPsC7SnQep7dJd0y0IlREDNAWtlwruVIFZs6M7t1hv1O/nt7DW1QMHJte1TGeA3KRu01NNAy0nEuZ4MNXRjR0Oss/zJH6grrfoLpFt2suwA6Mvt6skdrgIwx2gZoYGQQ0t3u0Xi6poWGTo01Prpp6NAFaEPrwSoaIx84ACX/Qq0hxne60WkCPYGG1XaftQZalhVe/UhaNJuRuFSVAssOGuhO6uJSyOIWo5Fj4xxDuIX/1PwcB0YGyfbQFHR06DZ02uiHBj3Awh3h0roe2xNaui/V2m4wG9AjYM4s1BOjCWgqg9/A7E2hohcJd191P2pS61bbvC3ca5ND1l7ZJVUjOetd7m1A3wFtrGdGBJ0yYNSV+lCuWyLyD+RRN6PzGBpsFDcCbbbml9FCSpsTzBYmtBm07i9z47A8PeW4vWMWY6KrjS1CojeVbtZgYEV5ol+AGaSLdI6XeWzZnIuLzQ93U+iUsCzjhrIM1W3GCtRqUXSFSWSPRb7I4HhkZmH5UsECT50cDFrxJnKmAhZaZGXVasE+BcsEUmTYrIYMisJVaArWspWKczMhLSW0pyYZoqWn/ZrzT3ymO4KLQ24XH8CBPqW2DNK54Ygmf1SvZMrYwQAdk+k6lSQqsYM4dvCHKrxE7v5U/QTh5i6G1Q6NfOylfw/qptspytKVm7w4ADMmOK8mVzTMKewBU40VIcnSxQqkakyEh2S94qtVLh1Bn7jFKNpSbrtjNPvYbnIomwOkiy+i37qfQ+yun0ZF7yKwQqP1SqTU+GTmBDTnlx3gPSBaJSz6IqXhAPjEqlPCrAOWpQ8XuR7304FMI22fPmqr2F6mavwKpoX2Fy2cN+m+NFmawOA0W6HF5RPV7Y3xM8iJ4sVjBwOt5n1DRvRyWKHIuIv1DWOt4WF6QEDH6zeCCSpTVppmfYMTQmUz3FANcAaHz0fLd34GDmRcDIC+DrE8/+HKlWGf9d1FC0WQSd/KF5KsXR9rpvqjPePUuJXGvKd+kcoEAv3iCiuU/XSC5HPktWmsIv0m5ocCtFOPLVRJL/vb2YHOWQK/B+AejcavESFA+/eRCdErK9gKdOv6Vj1CntDx2kQvt5abVOsWvkYE6Ierq9Ozj4AVnd/Pl7EV3XOX1/RcuCVf9DdKH22hoxdhJDvQwLDu5mOHta5J6QaLawTabX51XSn+Wkvvvx2tTWL/odjRvRs9EdAqtPKnNfptxFZIfF9V0VEKD+/ZS6Cde2zB/VyYC9DtezZqqeWs/XtEPBExcQO6fQOBvv59Otmwdpy6tvUcjVoBTcgPMp3jBvREL/wcJ4bnru4tENx9OhygyX17/anr0SagYTPYxrOW4Zc59WrE5pk3Ad36ja8HpukmJoM6mOtbok+77YAu0jluwD6ni2ChSLmjulc/i7ZvdOymna7oGTdYvxXMkDsBrcIrQZvDUq0oOmtDdFBvKdEIdDsd3Te/3bYlHaSiu46n7rfT0KJq5QoOFrJ8YXOcfNKjhbxm5Un7jR0G0FBEo50iTJyAVnawa+ePgZnzx9usU44xjEkboIVP2ZloowlBQjbZFa72hT2Xtsu3sE/FBvQZEiwk5NN84bkzqmHPa1kRAdbRYN+AZuRztD7OyxJBB6DFyocu3UOLmAsHMjVI6tZ9NJBtwDLSDmhxNX91o9Io1F+rhZdT5YsZnJTmOmib4EDTsg7LlqAEVGIxlmph14weQqRQV5tBixkoq8pqF6CduoeKP4czpBaXERY2Ix2oKbOMtAValTGPXNRz/aviQZs820xG1G3eQ/Eowda2RUMXfg44trLaFho6RKNGsPe490AbLjsZq/gdTUsConHl5us5+b0ZaJn98RrpobGK/80Iaq2JX/eHvYNIUDwQZmpR1yXdOJFVzPZX/sRoqgGERFTnLkTAXjSVQc0ja6CcoZ24bECryRRQiztyfr5IuZufGxkdevLi5htDYCZaHejrzYCmXB/pFjUkj87MrIyBNKKfm9WAyEoIKbvSaU/SauKg7arJv82mQLek8gVSDJdl7nMKDSUtHHDodBPVk582dTwad+3XsDvCO93JtwQYmRxNKk0CxO/Tu9qgkcLSFX11evUGLCv7sPLcnRtXI7Q3UV5D7maXFRnOZtoMLtHQsCJYG4tcfLD6uXRKsZKnMt8HFPEXYqaClg7j++EQXWjtBS2fpGE6UJ3Hgs7SkpFRbFlv3mCo5ao9GJ1dF98P6t+fyQ1qRh16HiFn4XcyE5qKeHedahUF7xIwrdQoNAQqZGtnZmO8n7I8/m19YpDo59Hrstqpi44Y/dXiyrwT5EdSWqjoj9AjvLCi5+a+Ra+4CMLtpUY/hcg2XZrdzxuqE2KjqsTeOAY8RpkDwcTjmF5fy74f6fBzcfEzl0n0ZRnv89k0Da9VhvZ0eFnePKdZ9k6J9yInqFvmLpc9NURZQXPnl3Fj/ZXI/B5bGoTTd0Wzi2XiNC0njRuTsorPdBe5o7j8oFrcndGPxGZF/6IHV4T2SaO6GY33VCHOPS1rwo1mFFWx3abq5xgSrw5JY7VNbFopeZlvYVuocU+fM5PzjLlerZxmZoGS+L7ltPXl2RUNTaDmc9Sp+Xe3uZ5QHN3aOkE/FfhGoXr6f8EDqKHfl+05IOrzZafoOTF6+HByrxGtxwf2Sox67FnevFrDTInWzZblVJkxqvUHXeMYnMcs2+D7zZpEVP+J8r/E0nbCsDj6LvWxFOlYUzu9PO07a8sL2rQ6sgT6n/i2kFocHULnpdrdfs73mOf6Lla2MGhebcKN3hl7/Mw+tSTmOHqHq3Gnx2EmT3wNVXuO09MfYc/DQkWffOHmtPpZqGUM7y/Q1DChXVowJPw6cGpK8F0IXQtow9PXe3KgRWzlCrY5+CpF6RU5B9RepRnpXvMMlF8Nedze5AhJ8j1r6Mmz1iYHpX/1XRtEbk3ORD7HFXgW4Yu+QJoolQHDYMXz4x7fDLPfRdicJJhx/SmYft8mh9HxqHnXdKur9f7tU19D+v7NFbotzLNl0t2nGFDRZS6m5DnZ79dlaqbEJ7HYX+WgiF0cFQ9oZPTlyj3QWguEBkc00Grp6W/2DbYtFJptkXR38RKwH8v+EnvPs2FDl/0y7DIcBJ2na8h/+Da0cMH9S9OXjFBhbxdAl5470OjIlqUrLwE/fkl0ahs2sR9eDiOvXyRCpPfPYzBWmMUi/mdmcKb7HTx6ck66YBn2X7h+NvsR9OkOrDb6EVfRq+jKxSto18fIJdq/ba/90J0ibyhCZPH3NVuSHyfQYLp93yLug4S3LFJFX72hMNFL192rLzGYDBQegDMrQboLtMkeTb9voMVbeLxh7mi93vapfdGwihY3ceHpAM1o+aX4ENTLsLNJcv928q+Ozoheo157Nyt9gaVFVwvAT+ZfIauDHoQri63fk2OxI4wJ+d6J3lBFj3fmO3h7iqtosjQ6Lk4yzg/1bjC6Sf1VEDFGv3ugKd2o/mp0uyvlR+mNDBc+iNQOawRcbAw/HerdEBUk6xsdweA1/+553rTn0fh2h9dQ2Rw3sIpeNSOVWUr0cIle14wWpdkk9zxvaEZPyA7Zea8mCJ2+wZrYL83ok1f8YE1Jth7RgcpT4Z7mkuj+2p0a6U4XeoNHVyqejpMTcrjh31jWCQatcR7cf+/+jbo3eo2doZpiv2N7X2V0IPtCHi9zOk7mPxF+uESL4fWdIHCjuqxlvSSeZ60Dwridlh71HsjOTVX6g8qL/gdBSk/jBdEX8+z8YImWu5JhqIpOHUS0dBbjJAjz5obWAaFatto0jWIMFtzuzBd9hZz5fOWNvpgfskdWOd8eh6Ic3C7TWdkzP/O7QQhpVVjbKEXFLf1GoYqzwop+i/gIVhvDwy7boBlzr4qOc88vXFrrbsyyb2YcKSsae5oqOlo47w78Poua0yah1LPcokYfkDsxxP5bvt7eFyr6BjPfKzHwk5/8DfWy9/JRFWOd/knRyMT84kg0tJfv4yVic90JoM9/mXuevRySqOgKakZz8nWueP5Pf6W8HIZc/SyI/htBO8R9mJ/88j03p/ByYFaHKi88fYG7Oj68JOf+Onk5EHmrqrF+Rs1oGfX2cTMvh7QxPLPm+vu0My+Hlntyg7Yj9eLlAFX0i1NPtJdjkoLoP6kn2gs5joDhz2gNuBcvB+i7uynqsTzRXo5ETk+9jvZyNPKe+I2hl+Py3RXlK15Hezkqos88z1480V687CPRZ55oL0eX7X968w9/LbwcCdM3RebdR38pvBwH0WceaC/kiJKj6dnP3oj2clQ62ruivRyE/D903NvkkI8omgAAAABJRU5ErkJggg==';
 var IL_LOGO_TAG = '<img src="cid:illogo" width="180" alt="Ingleslegal" style="display:block;width:180px;max-width:60%;height:auto;border:0;margin:0 0 20px;">';
 function ilInlineImages_() { return { illogo: Utilities.newBlob(Utilities.base64Decode(IL_LOGO_B64), 'image/png', 'ingleslegal-logo.png') }; }
+var IL_EMAIL_MAX_MISSED = 10; // most missed questions shown in the email
 var IL_EMAIL_BUDGET = 88000; // Gmail clips messages over ~102 KB; stay well under it.
 
 var IL_T = {
@@ -428,9 +430,15 @@ var IL_T = {
     devTip: function (b, th, m) { return b.correct + ' of ' + b.total + ' correct, close to the ' + th + '% mark. Reviewing the ' + m + ' question' + (m === 1 ? '' : 's') + ' below should take you over it.'; },
     prioTip: function (b, m) { return b.correct + ' of ' + b.total + ' correct. Start here: read the ' + m + ' explanation' + (m === 1 ? '' : 's') + ' below, note each term with its Spanish equivalent, and retake the exam in a week.'; },
     noOpp: 'Every area is at or above the pass mark. To keep growing, try the next level or a career pathway exam.',
-    review: 'Questions to review', reviewSub: function (n) { return n + ' question' + (n === 1 ? '' : 's') + ' to review, grouped by area, with the correct answer and why.'; },
+    review: 'Questions to review', reviewSub: function (n, k) { return (n > k ? 'The ' + k + ' to review first, from your weakest areas (' + n + ' missed in total), ' : n + ' question' + (n === 1 ? '' : 's') + ' to review, ') + 'with the correct answer and why.'; },
+    reviewSubLocked: function (n, k) { return n > k ? 'The ' + k + ' to review first, from your weakest areas (' + n + ' missed in total).' : ''; },
     yourAnswer: 'Your answer', rightAnswer: 'Correct answer', why: 'Why',
-    moreOnScreen: function (n) { return n + ' more question' + (n === 1 ? '' : 's') + ' to review are on your results screen. Use "Download my results" there to keep a copy.'; },
+    strongestTitle: 'Your strongest area', strongestTip: function (b) { return b.correct + ' of ' + b.total + ' correct. Build on this area while you work on the others.'; },
+    lockedDevTip: function (b, th) { return b.correct + ' of ' + b.total + ' correct, close to the ' + th + '% mark. A focused review of this topic should take you over it.'; },
+    lockedPrioTip: function (b) { return b.correct + ' of ' + b.total + ' correct. Start here: study this topic, review the questions below, and retake the exam after 24 hours.'; },
+    locked: 'Correct answers and explanations unlock when you pass. Study these topics and try again after 24 hours.', reviewTopic: 'Review this topic',
+    wait: 'You passed, but you already took this exam in the last 24 hours, so no Proficiency Report was issued this time. Your score is recorded. Take the exam again after 24 hours to earn a verifiable report.',
+    moreOnScreen: function (n) { return 'You missed ' + n + ' more question' + (n === 1 ? '' : 's') + '. See them all on your results screen, or use "Download my results" there to keep a copy.'; },
     perfect: 'You answered every question correctly. Nothing to review.',
     meaning: 'What this score means',
     shareTitlePass: 'Share your result', shareTextPass: 'Show employers and colleagues your verified Proficiency Report on LinkedIn.',
@@ -455,9 +463,15 @@ var IL_T = {
     devTip: function (b, th, m) { return b.correct + ' de ' + b.total + ' correctas, cerca del ' + th + '%. Repasar ' + (m === 1 ? 'la pregunta' : 'las ' + m + ' preguntas') + ' de abajo debería bastar para superarlo.'; },
     prioTip: function (b, m) { return b.correct + ' de ' + b.total + ' correctas. Empiece aquí: lea ' + (m === 1 ? 'la explicación' : 'las ' + m + ' explicaciones') + ' de abajo, anote cada término con su equivalente en inglés y vuelva a presentar el examen en una semana.'; },
     noOpp: 'Todas las áreas están en el mínimo o por encima. Para seguir avanzando, presente el siguiente nivel.',
-    review: 'Preguntas para repasar', reviewSub: function (n) { return n + (n === 1 ? ' pregunta' : ' preguntas') + ' para repasar, por área, con la respuesta correcta y la explicación.'; },
+    review: 'Preguntas para repasar', reviewSub: function (n, k) { return (n > k ? 'Las ' + k + ' para repasar primero, de sus áreas más débiles (' + n + ' incorrectas en total), ' : n + (n === 1 ? ' pregunta' : ' preguntas') + ' para repasar, ') + 'con la respuesta correcta y la explicación.'; },
+    reviewSubLocked: function (n, k) { return n > k ? 'Las ' + k + ' para repasar primero, de sus áreas más débiles (' + n + ' incorrectas en total).' : ''; },
     yourAnswer: 'Su respuesta', rightAnswer: 'Respuesta correcta', why: 'Por qué',
-    moreOnScreen: function (n) { return 'Hay ' + n + (n === 1 ? ' pregunta más' : ' preguntas más') + ' para repasar en su pantalla de resultados. Use "Descargar" allí para guardar una copia.'; },
+    strongestTitle: 'Su área más fuerte', strongestTip: function (b) { return b.correct + ' de ' + b.total + ' correctas. Apóyese en esta área mientras trabaja en las demás.'; },
+    lockedDevTip: function (b, th) { return b.correct + ' de ' + b.total + ' correctas, cerca del ' + th + '%. Un repaso enfocado de este tema debería bastar para superarlo.'; },
+    lockedPrioTip: function (b) { return b.correct + ' de ' + b.total + ' correctas. Empiece aquí: estudie este tema, repase las preguntas de abajo y vuelva a presentar el examen después de 24 horas.'; },
+    locked: 'Las respuestas correctas y las explicaciones se muestran cuando aprueba. Repase estos temas y vuelva a intentarlo después de 24 horas.', reviewTopic: 'Repase este tema',
+    wait: 'Aprobó, pero ya presentó este examen en las últimas 24 horas, así que esta vez no se emitió un Proficiency Report. Su puntaje quedó registrado. Vuelva a presentarlo después de 24 horas para obtener un informe verificable.',
+    moreOnScreen: function (n) { return 'Tuvo ' + n + (n === 1 ? ' pregunta incorrecta más' : ' preguntas incorrectas más') + '. Véalas todas en su pantalla de resultados, o use "Descargar" allí para guardar una copia.'; },
     perfect: 'Respondió todas las preguntas correctamente. No hay nada que repasar.',
     meaning: 'Qué significa su puntaje',
     shareTitlePass: 'Comparta su resultado', shareTextPass: 'Muestre su Proficiency Report verificado en LinkedIn a empleadores y colegas.',
@@ -521,7 +535,13 @@ function ilCard_(accent, label, title, text) {
     + '</td></tr><tr><td style="height:8px;line-height:8px;font-size:0;">&nbsp;</td></tr>';
 }
 
-function ilMissedCard_(m, n, t) {
+function ilMissedCard_(m, n, t, locked) {
+  if (locked) {
+    return '<tr><td style="padding:14px 16px;background:' + IL_C.card + ';border:1px solid ' + IL_C.line + ';border-radius:6px;">'
+      + '<div style="' + IL_F + 'font-size:13px;line-height:1.5;color:' + IL_C.ink + ';font-weight:600;">' + n + '. ' + ilEsc_(m.q) + '</div>'
+      + '<div style="' + IL_F + 'font-size:12px;line-height:1.5;margin-top:8px;color:' + IL_C.red + ';">&#10007; ' + t.yourAnswer + ': <span style="color:' + IL_C.body + ';">' + ilEsc_(m.given) + '</span></div>'
+      + '</td></tr><tr><td style="height:8px;line-height:8px;font-size:0;">&nbsp;</td></tr>';
+  }
   return '<tr><td style="padding:14px 16px;background:' + IL_C.card + ';border:1px solid ' + IL_C.line + ';border-radius:6px;">'
     + '<div style="' + IL_F + 'font-size:13px;line-height:1.5;color:' + IL_C.ink + ';font-weight:600;">' + n + '. ' + ilEsc_(m.q) + '</div>'
     + '<div style="' + IL_F + 'font-size:12px;line-height:1.5;margin-top:8px;color:' + IL_C.red + ';">&#10007; ' + t.yourAnswer + ': <span style="color:' + IL_C.body + ';">' + ilEsc_(m.given) + '</span></div>'
@@ -577,14 +597,14 @@ function ilRenderEmail_(o) {
   var missedIn = function (cat) { return missed.filter(function (m) { return m.cat === cat; }).length || 0; };
   var strengths = bd.filter(function (b) { return b.percent >= th; }).slice(0, 2);
   var opps = bd.filter(function (b) { return b.percent < th; }).slice(-3).reverse();
-  var sw = ilH2_(t.strengths) + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">'
+  var sw = ilH2_(strengths.length ? t.strengths : t.strongestTitle) + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">'
     + (strengths.length ? strengths.map(function (b) { return ilCard_(IL_LEVEL_COLOR.mastered, t.levels[ilLevel_(b.percent)] + ' &middot; ' + b.percent + '%', b.cat, t.strengthTip(b)); }).join('')
-      : ilCard_(IL_C.bronze, '', bd.length ? bd[0].cat : '', bd.length ? t.devTip(bd[0], th, bd[0].total - bd[0].correct) : ''))
+      : (bd.length ? ilCard_(IL_LEVEL_COLOR[ilLevel_(bd[0].percent)], t.levels[ilLevel_(bd[0].percent)] + ' &middot; ' + bd[0].percent + '%', bd[0].cat, t.strongestTip(bd[0])) : ''))
     + '</table>'
     + ilH2_(t.opportunities) + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">'
     + (opps.length ? opps.map(function (b) {
         var lv = ilLevel_(b.percent), m = missedIn(b.cat) || (b.total - b.correct);
-        return ilCard_(IL_LEVEL_COLOR[lv], t.levels[lv] + ' &middot; ' + b.percent + '%', b.cat, lv === 'priority' ? t.prioTip(b, m) : t.devTip(b, th, m));
+        return ilCard_(IL_LEVEL_COLOR[lv], t.levels[lv] + ' &middot; ' + b.percent + '%', b.cat, o.passed ? (lv === 'priority' ? t.prioTip(b, m) : t.devTip(b, th, m)) : (lv === 'priority' ? t.lockedPrioTip(b) : t.lockedDevTip(b, th)));
       }).join('') : '<tr><td style="' + IL_F + 'font-size:13px;line-height:1.55;color:' + IL_C.body + ';">' + t.noOpp + '</td></tr>')
     + '</table>';
 
@@ -620,33 +640,40 @@ function ilRenderEmail_(o) {
 
   // Inbox preview line (hidden in the email itself).
   var nMiss = (o.missed || []).length;
-  var pre = (o.lang === 'es' ? 'Su puntaje: ' + o.percent + '% · ' + o.passText + (nMiss ? ' · ' + nMiss + (nMiss === 1 ? ' pregunta' : ' preguntas') + ' para repasar con la respuesta correcta' : '')
-    : 'Your score: ' + o.percent + '% · ' + o.passText + (nMiss ? ' · ' + nMiss + ' question' + (nMiss === 1 ? '' : 's') + ' to review with the correct answers' : ''));
+  var pre = (o.lang === 'es' ? 'Su puntaje: ' + o.percent + '% · ' + o.passText + (nMiss ? ' · ' + nMiss + (nMiss === 1 ? ' pregunta' : ' preguntas') + ' para repasar' + (o.passed ? ' con la respuesta correcta' : '') : '')
+    : 'Your score: ' + o.percent + '% · ' + o.passText + (nMiss ? ' · ' + nMiss + ' question' + (nMiss === 1 ? '' : 's') + ' to review' + (o.passed ? ' with the correct answers' : '') : ''));
   var preheader = '<div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:' + IL_C.page + ';">' + ilEsc_(pre) + '&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;</div>';
   var before = preheader + open + head + bodyOpen + provisional + stats + areas + sw + meaning + share + next;
 
-  // Missed questions, grouped by area in the order of the breakdown (weakest first), within the Gmail size budget.
+  // Missed questions: at most IL_EMAIL_MAX_MISSED, picked round-robin from the weakest area first
+  // (one per area, then a second per area, and so on), shown grouped by area.
   var review = '';
   if (missed.length) {
     var order = bd.slice().reverse().map(function (b) { return b.cat; });
     missed.forEach(function (m) { if (order.indexOf(m.cat) === -1) order.push(m.cat); });
-    var budget = IL_EMAIL_BUDGET - before.length - foot.length - 1500;
-    var parts = [], shown = 0, n = 0, full = false;
-    order.forEach(function (cat) {
-      if (full) return;
-      var list = missed.filter(function (m) { return m.cat === cat; });
-      if (!list.length) return;
-      var grp = '<tr><td style="padding:14px 0 6px;' + IL_F + 'font-size:12px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;color:' + IL_C.bronze + ';">' + ilEsc_(cat) + ' &middot; ' + list.length + '</td></tr>';
-      var groupHtml = '';
-      for (var i = 0; i < list.length; i++) {
-        var card = ilMissedCard_(list[i], n + 1, t);
-        if (parts.join('').length + grp.length + groupHtml.length + card.length > budget) { full = true; break; }
-        groupHtml += card; n++; shown++;
+    var byCat = {};
+    order.forEach(function (c) { byCat[c] = missed.filter(function (m) { return m.cat === c; }); });
+    var picked = {}, count = 0, round = 0, more = true;
+    while (count < IL_EMAIL_MAX_MISSED && more) {
+      more = false;
+      for (var oi = 0; oi < order.length && count < IL_EMAIL_MAX_MISSED; oi++) {
+        var c = order[oi];
+        if (byCat[c].length > round) { (picked[c] = picked[c] || []).push(byCat[c][round]); count++; more = true; }
       }
-      if (groupHtml) parts.push(grp + groupHtml);
+      round++;
+    }
+    var parts = [], shown = 0, n = 0;
+    order.forEach(function (cat) {
+      var list = picked[cat] || [];
+      if (!list.length) return;
+      var grp = '<tr><td style="padding:14px 0 6px;' + IL_F + 'font-size:12px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;color:' + IL_C.bronze + ';">' + ilEsc_(cat) + ' &middot; ' + list.length + (o.lang === 'es' ? ' de ' : ' of ') + byCat[cat].length + '</td></tr>';
+      var groupHtml = '';
+      for (var i = 0; i < list.length; i++) { groupHtml += ilMissedCard_(list[i], n + 1, t, !o.passed); n++; shown++; }
+      parts.push(grp + groupHtml);
     });
     var hidden = missed.length - shown;
-    review = ilH2_(t.review, t.reviewSub(missed.length))
+    review = ilH2_(t.review, o.passed ? t.reviewSub(missed.length, shown) : t.reviewSubLocked(missed.length, shown))
+      + (o.passed ? '' : '<p style="' + IL_F + 'font-size:13px;line-height:1.55;color:' + IL_C.body + ';margin:0 0 10px;padding:10px 12px;background:' + IL_C.why + ';border-left:4px solid ' + IL_C.gold + ';border-radius:4px;">' + t.locked + '</p>')
       + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">' + parts.join('') + '</table>'
       + (hidden > 0 ? '<p style="' + IL_F + 'font-size:12px;line-height:1.5;color:' + IL_C.body + ';margin:6px 0 0;padding:10px 12px;background:' + IL_C.why + ';border-radius:4px;">' + t.moreOnScreen(hidden) + '</p>' : '');
   } else if (o.score >= o.answered && o.answered > 0) {
@@ -682,6 +709,8 @@ function sendResultsEmail(data, breakdown, resultId) {
   if (TRANSLATION_EXAMS[data.tier]) { sendTranslationEmail_(data, breakdown, resultId); return; }
   var passed = !!data.passed;
   var reportId = (passed && /^IL-[A-Z0-9]{1,5}-[A-Z2-9]{8}$/.test(String(data.certId || ''))) ? String(data.certId) : '';
+  var blocked = !!reportId && ilTooSoon_(data.email, data.tier);
+  if (blocked) reportId = '';
   var verifyUrl = IL_EXAM_BASE + 'verify.html' + (reportId ? '?id=' + reportId : '');
   var passText = (passed ? 'PASSED' : 'NOT YET PASSING') + (data.stoppedEarly ? ' (provisional)' : '');
   var answered = data.answered || data.total;
@@ -707,7 +736,7 @@ function sendResultsEmail(data, breakdown, resultId) {
     threshold: threshold, breakdown: breakdown, missed: ilCleanMissed_(data.missed), stoppedEarly: data.stoppedEarly,
     meaning: meaning, verifyUrl: reportId ? verifyUrl : '',
     nextHtml: ilNextBlock_(nextTitle, IL_T.en.promo, nextLink, nextCta, extra, true),
-    footnote: reportId ? 'Anyone can check this Proficiency Report on the <a href="' + verifyUrl + '" style="color:#7d7084;">Ingleslegal verify page</a> with Report ID <b>' + reportId + '</b>. Ingleslegal exams are unsupervised online benchmarks of legal English, not an official credential.' : 'Keep this Result ID for your records. Questions? Reply to this email.'
+    footnote: blocked ? IL_T.en.wait : reportId ? 'Anyone can check this Proficiency Report on the <a href="' + verifyUrl + '" style="color:#7d7084;">Ingleslegal verify page</a> with Report ID <b>' + reportId + '</b>. Ingleslegal exams are unsupervised online benchmarks of legal English, not an official credential.' : 'Keep this Result ID for your records. Questions? Reply to this email.'
   });
   var strongest = breakdown.length ? breakdown[0] : null, growth = breakdown.length ? breakdown[breakdown.length - 1] : null;
   var subject = 'Your ' + tierName_(data.tier) + ' results: ' + data.percent + '% — ' + (passed ? 'PASSED' : 'Not yet passing') + (data.stoppedEarly ? ' (provisional)' : '');
@@ -719,6 +748,8 @@ function sendTranslationEmail_(data, breakdown, resultId) {
   var ex = TRANSLATION_EXAMS[data.tier];
   var passed = !!data.passed;
   var reportId = (passed && /^IL-[A-Z0-9]{1,5}-[A-Z2-9]{8}$/.test(String(data.certId || ''))) ? String(data.certId) : '';
+  var blocked = !!reportId && ilTooSoon_(data.email, data.tier);
+  if (blocked) reportId = '';
   var verifyUrl = IL_EXAM_BASE + 'verify.html' + (reportId ? '?id=' + reportId : '');
   var answered = data.answered || data.total;
   var threshold = 75;
@@ -741,7 +772,7 @@ function sendTranslationEmail_(data, breakdown, resultId) {
     threshold: threshold, breakdown: breakdown, missed: ilCleanMissed_(data.missed), stoppedEarly: data.stoppedEarly,
     meaning: meaning, verifyUrl: reportId ? verifyUrl : '',
     nextHtml: ilNextBlock_('La ruta ' + pw.name + ' abre en ' + month, IL_T.es.promo, WAITLIST_URL + '?pathway=' + ex.next, 'Avisarme cuando abra', extra, true),
-    footnote: reportId ? 'Cualquier persona puede verificar este Proficiency Report en la <a href="' + verifyUrl + '" style="color:#7d7084;">página de verificación de Ingleslegal</a> con el ID <b>' + reportId + '</b>.' : 'Guarde este ID de resultado para sus registros. ¿Preguntas? Responda a este correo.'
+    footnote: blocked ? IL_T.es.wait : reportId ? 'Cualquier persona puede verificar este Proficiency Report en la <a href="' + verifyUrl + '" style="color:#7d7084;">página de verificación de Ingleslegal</a> con el ID <b>' + reportId + '</b>.' : 'Guarde este ID de resultado para sus registros. ¿Preguntas? Responda a este correo.'
   });
   var strongest = breakdown.length ? breakdown[0] : null, growth = breakdown.length ? breakdown[breakdown.length - 1] : null;
   var subject = 'Sus resultados del examen de traducción (' + ex.level + '): ' + data.percent + '% — ' + (passed ? 'APROBADO' : 'Aún no aprobado') + (data.stoppedEarly ? ' (provisional)' : '');
@@ -754,6 +785,8 @@ function sendTranslationEmail_(data, breakdown, resultId) {
 function sendVocabResultsEmail(data, resultId) {
   var passed = Number(data.percent) >= 75;
   var vReportId = (passed && /^IL-[A-Z0-9]{1,5}-[A-Z2-9]{8}$/.test(String(data.certId || ''))) ? String(data.certId) : '';
+  var blocked = !!vReportId && ilTooSoon_(data.email, 'vocab:' + data.category);
+  if (blocked) vReportId = '';
   var verifyUrl = IL_EXAM_BASE + 'verify.html' + (vReportId ? '?id=' + vReportId : '');
   var categoryLabel = String(data.category || '').replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
   var variantLabel = data.variant === 'half' ? 'Half Exam' : String(data.variant || '').indexOf('full') !== -1 ? 'Full Exam' : ('Section ' + data.variant);
@@ -772,9 +805,38 @@ function sendVocabResultsEmail(data, resultId) {
     meaning: passed ? ('You have a solid command of ' + categoryLabel + ' vocabulary.' + (data.variant === 'half' ? ' Take the Full test in this category to earn your Proficiency Report.' : '')) : ('Vocabulary is the foundation of every proficiency level. Review the questions below, then retake this test or try another category.'),
     verifyUrl: vReportId ? verifyUrl : '',
     nextHtml: ilNextBlock_('Ready for the next step?', 'Take a proficiency exam (Intermediate, Advanced or Expert) to measure your full legal English and earn a shareable Proficiency Report.', IL_LINKS.exams, 'Choose your next exam', ilBtn_(IL_EXAM_BASE + 'vocabulary/quiz-standalone.html', 'Try another category', false), false),
-    footnote: vReportId ? 'Anyone can check this Proficiency Report on the <a href="' + verifyUrl + '" style="color:#7d7084;">Ingleslegal verify page</a> with Report ID <b>' + vReportId + '</b>.' : 'Keep this Result ID for your records. Questions? Reply to this email.'
+    footnote: blocked ? IL_T.en.wait : vReportId ? 'Anyone can check this Proficiency Report on the <a href="' + verifyUrl + '" style="color:#7d7084;">Ingleslegal verify page</a> with Report ID <b>' + vReportId + '</b>.' : 'Keep this Result ID for your records. Questions? Reply to this email.'
   });
   var subject = 'Your ' + categoryLabel + ' vocabulary results: ' + data.percent + '%';
   var plainText = 'Your vocabulary test results (' + categoryLabel + ', ' + variantLabel + '): ' + data.correct + '/' + data.total + ' (' + data.percent + '%)' + (vReportId ? '. Report ID: ' + vReportId + ' (verify: ' + verifyUrl + ')' : '. Result ID: ' + resultId) + '.';
   GmailApp.sendEmail(data.email, subject, plainText, { htmlBody: html, inlineImages: ilInlineImages_(), name: 'Ingleslegal Exams', from: 'exams@ingleslegal.com', replyTo: 'exams@ingleslegal.com' });
+}
+
+/* ===== One report-eligible attempt per exam every 24 hours =====
+   A pass earns a Proficiency Report only if the same email has no other finished attempt at the same exam
+   in the previous 24 hours. The current attempt (logged in the last few minutes) does not count. */
+var IL_REPORT_WAIT_HOURS = 24;
+var IL_CURRENT_ATTEMPT_MIN = 3;
+function ilTooSoon_(email, examKey) {
+  email = String(email || '').trim().toLowerCase();
+  examKey = String(examKey || '');
+  if (!email || !examKey) return false;
+  var ss = getSheets().ss;
+  var vocab = examKey.indexOf('vocab:') === 0;
+  var sh = ss.getSheetByName(vocab ? 'Vocabulary Results' : 'Final Results');
+  if (!sh || sh.getLastRow() < 2) return false;
+  var n = Math.min(sh.getLastRow() - 1, 3000);
+  var rows = sh.getRange(sh.getLastRow() - n + 1, 1, n, 5).getValues();
+  var now = Date.now(), from = now - IL_REPORT_WAIT_HOURS * 3600000, to = now - IL_CURRENT_ATTEMPT_MIN * 60000;
+  var key = vocab ? examKey.slice(6) : examKey;
+  for (var i = rows.length - 1; i >= 0; i--) {
+    var r = rows[i];
+    var ts = new Date(r[1]).getTime();
+    if (!(ts >= from)) continue;
+    if (ts > to) continue;
+    var rowEmail = String(vocab ? r[3] : r[4]).trim().toLowerCase();
+    var rowKey = String(vocab ? r[4] : r[2]);
+    if (rowEmail === email && rowKey === key) return true;
+  }
+  return false;
 }
