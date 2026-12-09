@@ -618,7 +618,12 @@ function ilRenderEmail_(o) {
   var bodyOpen = '<div style="background:' + IL_C.paper + ';padding:26px 26px 30px;border-left:1px solid ' + IL_C.line + ';border-right:1px solid ' + IL_C.line + ';">';
   var foot = (o.footnote ? '<p style="' + IL_F + 'font-size:11px;line-height:1.5;color:' + IL_C.mute + ';margin:24px 0 0;">' + o.footnote + '</p>' : '') + '</div>' + footer + '</div></div>';
 
-  var before = open + head + bodyOpen + provisional + stats + areas + sw + meaning + share + next;
+  // Inbox preview line (hidden in the email itself).
+  var nMiss = (o.missed || []).length;
+  var pre = (o.lang === 'es' ? 'Su puntaje: ' + o.percent + '% · ' + o.passText + (nMiss ? ' · ' + nMiss + (nMiss === 1 ? ' pregunta' : ' preguntas') + ' para repasar con la respuesta correcta' : '')
+    : 'Your score: ' + o.percent + '% · ' + o.passText + (nMiss ? ' · ' + nMiss + ' question' + (nMiss === 1 ? '' : 's') + ' to review with the correct answers' : ''));
+  var preheader = '<div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:' + IL_C.page + ';">' + ilEsc_(pre) + '&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;</div>';
+  var before = preheader + open + head + bodyOpen + provisional + stats + areas + sw + meaning + share + next;
 
   // Missed questions, grouped by area in the order of the breakdown (weakest first), within the Gmail size budget.
   var review = '';
