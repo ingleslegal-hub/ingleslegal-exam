@@ -46,7 +46,7 @@ var MONTHS_ES = { 'January 2027': 'enero de 2027', 'February 2027': 'febrero de 
 function doPost(e) {
 try {
 const data = JSON.parse(e.postData.contents);
-if (data.type === 'final') { handleFinal(data); } else if (data.type === 'batch') { handleBatch(data); } else if (data.type === 'vocab') { handleVocab(data); } else if (data.type === 'certificate') { return saveCertificate_(data); } else if (data.type === 'waitlist') { return handleWaitlist_(data); } else if (data.type === 'consent') { return handleConsent_(data); }
+if (data.type === 'final') { handleFinal(data); } else if (data.type === 'batch') { handleBatch(data); } else if (data.type === 'vocab') { handleVocab(data); } else if (data.type === 'certificate') { return saveCertificate_(data); } else if (data.type === 'waitlist') { return handleWaitlist_(data); } else if (data.type === 'consent') { return handleConsent_(data); } else if (data.type === 'sharename') { return shareName_(data); }
 return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
 } catch (err) {
 return ContentService.createTextOutput(JSON.stringify({ ok: false, error: String(err) })).setMimeType(ContentService.MimeType.JSON);
@@ -202,7 +202,8 @@ var CERT_SHEET_NAME = 'Certificates';
 function certPassMark_(data) {
   return 75;
 }
-var CERT_HEADERS = ['id', 'issuedAt', 'name', 'email', 'exam', 'level', 'kind', 'percent', 'correct', 'total'];
+var CERT_HEADERS = ['id', 'issuedAt', 'name', 'email', 'exam', 'level', 'kind', 'percent', 'correct', 'total', 'tokenHash', 'nameStyle', 'skills', 'url', 'lang'];
+var IL_SHARE_BASE = 'https://share.ingleslegal.com/';
  
 function certSheet_() {
   var ss = getSheets().ss; // same results spreadsheet the other exam data goes to
@@ -211,6 +212,9 @@ function certSheet_() {
     sh = ss.insertSheet(CERT_SHEET_NAME);
     sh.appendRow(CERT_HEADERS);
     sh.setFrozenRows(1);
+  } else if (sh.getLastColumn() < CERT_HEADERS.length) {
+    // Older sheets have only the first 10 columns: add the share-page headers.
+    sh.getRange(1, 1, 1, CERT_HEADERS.length).setValues([CERT_HEADERS]);
   }
   return sh;
 }
@@ -230,7 +234,10 @@ function saveCertificate_(data) {
     sh.appendRow([
       id, new Date(), String(data.name || '').slice(0, 120), String(data.email || '').slice(0, 160),
       String(data.exam || '').slice(0, 160), String(data.level || '').slice(0, 120), String(data.kind || ''),
-      percent, Number(data.correct) || 0, Number(data.total) || 0
+      percent, Number(data.correct) || 0, Number(data.total) || 0,
+      shareTokenHash_(data.token), shareStyle_(data.nameStyle), shareSkills_(data.skills),
+      /^https:\/\/[^\s"<>]+$/.test(String(data.url || '')) ? String(data.url).slice(0, 300) : '',
+      data.lang === 'es' ? 'es' : 'en'
     ]);
     return json_({ ok: true });
   } finally {
@@ -270,6 +277,7 @@ function verifyCertificate_(e) {
  
 function doGet(e) {
   if (e && e.parameter && e.parameter.verify) return verifyCertificate_(e);
+  if (e && e.parameter && e.parameter.share) return sharePublic_(e);
   return json_({ ok: true, service: 'ingleslegal-exams' });
 }
  
@@ -395,7 +403,7 @@ var IL_LINKS = {
   site: 'https://www.ingleslegal.com',
   exams: 'https://www.ingleslegal.com/exams',
   whatsapp: 'https://wa.link/g37iep',
-  telegram: 'https://t.me/learn_ingleslegal',
+  telegram: 'https://t.me/+kIIfwddTq_M4M2Zh',
   linkedin: 'https://www.linkedin.com/company/ingl%C3%A9slegal/',
   podcast: 'https://open.spotify.com/show/2msdFimxEeSWcgJ5BjrQ0y',
   privacy: 'https://www.ingleslegal.com/privacy',
@@ -609,9 +617,9 @@ function ilRenderEmail_(o) {
   var meaning = o.meaning ? ilH2_(t.meaning) + '<p style="' + IL_F + 'font-size:13px;line-height:1.65;color:' + IL_C.body + ';margin:0;">' + o.meaning + '</p>' : '';
 
   // Share
-  var shareUrl = o.passed && o.verifyUrl ? o.verifyUrl : IL_LINKS.exams;
-  var shareUrl = o.passed && o.verifyUrl ? o.verifyUrl : IL_LINKS.exams;
   var isPass = !!(o.passed && o.verifyUrl);
+  // A pass shares the candidate's personal result page (score card preview); otherwise the exams page.
+  var shareUrl = isPass ? (o.shareUrl || o.verifyUrl) : IL_LINKS.exams;
   var share = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-top:30px;background:' + IL_C.dark + ';background-image:linear-gradient(135deg,' + IL_C.dark + ',' + IL_C.dark2 + ');border-radius:10px;border:2px solid ' + IL_C.gold + ';"><tr><td style="padding:22px 22px 20px;text-align:center;">'
     + '<div style="' + IL_F + 'font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:' + IL_C.goldLight + ';">LinkedIn</div>'
     + '<div style="' + IL_F + 'font-size:19px;font-weight:800;color:' + IL_C.gold + ';margin-top:4px;">' + (isPass ? t.shareTitlePass : t.shareTitleFail) + '</div>'
@@ -729,7 +737,7 @@ function sendResultsEmail(data, breakdown, resultId) {
     percent: data.percent, score: data.score, answered: answered, passed: passed, passText: passText,
     idLabel: reportId ? 'Report ID' : 'Result ID', idValue: reportId || resultId,
     threshold: threshold, breakdown: breakdown, missed: ilCleanMissed_(data.missed), missedTotal: data.missedTotal, stoppedEarly: data.stoppedEarly,
-    meaning: meaning, verifyUrl: reportId ? verifyUrl : '',
+    meaning: meaning, verifyUrl: reportId ? verifyUrl : '', shareUrl: reportId ? IL_SHARE_BASE + 'r/' + reportId : '',
     nextHtml: ilNextBlock_(nextTitle, IL_T.en.promo, nextLink, nextCta, extra, true),
     footnote: reportId ? 'Anyone can check this Proficiency Report on the <a href="' + verifyUrl + '" style="color:#7d7084;">Ingleslegal verify page</a> with Report ID <b>' + reportId + '</b>. Ingleslegal exams are unsupervised online benchmarks of legal English, not an official credential.' : 'Keep this Result ID for your records. Questions? Reply to this email.'
   });
@@ -763,7 +771,7 @@ function sendTranslationEmail_(data, breakdown, resultId) {
     percent: data.percent, score: data.score, answered: answered, passed: passed, passText: passText,
     idLabel: reportId ? 'ID del informe' : 'ID del resultado', idValue: reportId || resultId,
     threshold: threshold, breakdown: breakdown, missed: ilCleanMissed_(data.missed), missedTotal: data.missedTotal, stoppedEarly: data.stoppedEarly,
-    meaning: meaning, verifyUrl: reportId ? verifyUrl : '',
+    meaning: meaning, verifyUrl: reportId ? verifyUrl : '', shareUrl: reportId ? IL_SHARE_BASE + 'r/' + reportId : '',
     nextHtml: ilNextBlock_('La ruta ' + pw.name + ' abre en ' + month, IL_T.es.promo, WAITLIST_URL + '?pathway=' + ex.next, 'Avisarme cuando abra', extra, true),
     footnote: reportId ? 'Cualquier persona puede verificar este Proficiency Report en la <a href="' + verifyUrl + '" style="color:#7d7084;">página de verificación de Ingleslegal</a> con el ID <b>' + reportId + '</b>.' : 'Guarde este ID de resultado para sus registros. ¿Preguntas? Responda a este correo.'
   });
@@ -794,11 +802,76 @@ function sendVocabResultsEmail(data, resultId) {
     idLabel: vReportId ? 'Report ID' : 'Result ID', idValue: vReportId || resultId,
     threshold: 75, breakdown: areas, missed: ilCleanMissed_(data.missed), missedTotal: data.missedTotal, stoppedEarly: false,
     meaning: passed ? ('You have a solid command of ' + categoryLabel + ' vocabulary.' + (data.variant === 'half' ? ' Take the Full test in this category to earn your Proficiency Report.' : '')) : ('Vocabulary is the foundation of every proficiency level. Review the questions below, then retake this test or try another category.'),
-    verifyUrl: vReportId ? verifyUrl : '',
+    verifyUrl: vReportId ? verifyUrl : '', shareUrl: vReportId ? IL_SHARE_BASE + 'r/' + vReportId : '',
     nextHtml: ilNextBlock_('Ready for the next step?', 'Take a proficiency exam (Intermediate, Advanced or Expert) to measure your full legal English and earn a shareable Proficiency Report.', IL_LINKS.exams, 'Choose your next exam', ilBtn_(IL_EXAM_BASE + 'vocabulary/quiz-standalone.html', 'Try another category', false), false),
     footnote: vReportId ? 'Anyone can check this Proficiency Report on the <a href="' + verifyUrl + '" style="color:#7d7084;">Ingleslegal verify page</a> with Report ID <b>' + vReportId + '</b>.' : 'Keep this Result ID for your records. Questions? Reply to this email.'
   });
   var subject = 'Your ' + categoryLabel + ' vocabulary results: ' + data.percent + '%';
   var plainText = 'Your vocabulary test results (' + categoryLabel + ', ' + variantLabel + '): ' + data.correct + '/' + data.total + ' (' + data.percent + '%)' + (vReportId ? '. Report ID: ' + vReportId + ' (verify: ' + verifyUrl + ')' : '. Result ID: ' + resultId) + '.';
   GmailApp.sendEmail(data.email, subject, plainText, { htmlBody: html, inlineImages: ilInlineImages_(), name: 'Ingleslegal Exams', from: 'exams@ingleslegal.com', replyTo: 'exams@ingleslegal.com' });
+}
+
+
+/* ===== PERSONAL SHARE PAGES (share.ingleslegal.com) =====
+   The exam page registers each issued report with a random secret token (only its SHA-256 is stored),
+   the candidate's choice of how their name appears, and the score by area. The share service reads
+   ?share=ID to build the candidate's public result page; ?share=ID&token=... also says whether the
+   token matches, so only the candidate's own browser can upload the card image or change the name style. */
+function shareTokenHash_(token) {
+  token = String(token || '');
+  if (!/^[a-f0-9]{24,64}$/.test(token)) return '';
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token).map(function (b) {
+    return ('0' + (b & 255).toString(16)).slice(-2);
+  }).join('');
+}
+function shareStyle_(v) { return v === 'short' || v === 'none' ? v : (v === 'full' ? 'full' : ''); }
+function shareSkills_(skills) {
+  if (!Array.isArray(skills)) return '';
+  var out = skills.slice(0, 12).map(function (k) {
+    return { n: String(k && k.n || '').slice(0, 80), p: Math.max(0, Math.min(100, Math.round(Number(k && k.p) * 10) / 10 || 0)) };
+  }).filter(function (k) { return k.n; });
+  return out.length ? JSON.stringify(out) : '';
+}
+function shareFindRow_(id) {
+  if (!/^IL-[A-Z0-9]{1,5}-[A-Z2-9]{8}$/.test(id)) return 0;
+  var sh = certSheet_();
+  if (sh.getLastRow() < 2) return 0;
+  var hit = sh.getRange(2, 1, sh.getLastRow() - 1, 1).createTextFinder(id).matchEntireCell(true).findNext();
+  return hit ? hit.getRow() : 0;
+}
+function shareName_(data) {
+  var id = String(data.id || '').trim().toUpperCase(), style = shareStyle_(data.nameStyle);
+  if (!style) return json_({ ok: false, error: 'bad style' });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var row = shareFindRow_(id);
+    if (!row) return json_({ ok: false, error: 'not found' });
+    var sh = certSheet_();
+    var stored = String(sh.getRange(row, 11).getValue() || '');
+    if (!stored || stored !== shareTokenHash_(data.token)) return json_({ ok: false, error: 'bad token' });
+    sh.getRange(row, 12).setValue(style);
+    return json_({ ok: true });
+  } finally {
+    lock.releaseLock();
+  }
+}
+function sharePublic_(e) {
+  var id = String(e.parameter.share || '').trim().toUpperCase();
+  var row = shareFindRow_(id), out = { found: false };
+  if (row) {
+    var r = certSheet_().getRange(row, 1, 1, CERT_HEADERS.length).getValues()[0];
+    // Reports issued before share pages existed have no choice stored: they show first name and initial.
+    var style = shareStyle_(r[11]) || 'short';
+    var skills = [];
+    try { skills = r[12] ? JSON.parse(r[12]) : []; } catch (err) { skills = []; }
+    out = {
+      found: true, id: r[0], issuedAt: new Date(r[1]).toISOString(),
+      name: style === 'full' ? String(r[2]).trim() : (style === 'short' ? maskName_(r[2]) : ''), nameStyle: style,
+      exam: r[4], level: r[5], kind: r[6], percent: r[7], correct: r[8], total: r[9], passMark: certPassMark_({}),
+      skills: skills, url: r[13] || '', lang: r[14] === 'es' ? 'es' : 'en'
+    };
+    if (e.parameter.token) out.tokenOk = !!r[10] && String(r[10]) === shareTokenHash_(e.parameter.token);
+  }
+  return json_(out);
 }
