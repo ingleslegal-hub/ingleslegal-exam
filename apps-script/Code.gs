@@ -395,7 +395,7 @@ var IL_LINKS = {
   site: 'https://www.ingleslegal.com',
   exams: 'https://www.ingleslegal.com/exams',
   whatsapp: 'https://wa.link/g37iep',
-  telegram: 'https://t.me/learn_ingleslegal',
+  telegram: 'https://t.me/+kIIfwddTq_M4M2Zh',
   linkedin: 'https://www.linkedin.com/company/ingl%C3%A9slegal/',
   podcast: 'https://open.spotify.com/show/2msdFimxEeSWcgJ5BjrQ0y',
   privacy: 'https://www.ingleslegal.com/privacy',
