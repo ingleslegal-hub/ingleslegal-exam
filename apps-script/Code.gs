@@ -163,30 +163,7 @@ function tableRowHtml(b) {
 return '<tr><td style="padding:8px 10px;border-bottom:1px solid #e6ddd0;font-family:Arial,sans-serif;font-size:13px;">' + b.cat + '</td><td style="padding:8px 10px;border-bottom:1px solid #e6ddd0;font-family:Arial,sans-serif;font-size:13px;text-align:right;">' + b.correct + ' / ' + b.total + '</td><td style="padding:8px 10px;border-bottom:1px solid #e6ddd0;font-family:Arial,sans-serif;font-size:13px;font-weight:700;text-align:right;">' + b.percent + '%</td></tr>';
 }
  
-function sendResultsEmail(data, breakdown, resultId) {
-if (TRANSLATION_EXAMS[data.tier]) { sendTranslationEmail_(data, breakdown, resultId); return; }
-const passed = !!data.passed; const reportId = (passed && /^IL-[A-Z0-9]{1,5}-[A-Z2-9]{8}$/.test(String(data.certId || ''))) ? String(data.certId) : ''; const verifyUrl = 'https://ingleslegal-hub.github.io/ingleslegal-exam/verify.html' + (reportId ? '?id=' + reportId : ''); const verifyLine = reportId ? 'Anyone can check this Proficiency Report on the <a href="' + verifyUrl + '" style="color:#7d7084;">Ingleslegal verify page</a> with Report ID <b>' + reportId + '</b>. Questions? Contact exams@ingleslegal.com.' : 'Keep this Result ID for your records. Questions? Contact exams@ingleslegal.com.';
-const passText = (passed ? 'PASSED' : 'Not yet passing') + (data.stoppedEarly ? ' (provisional)' : '');
-const answeredTotal = data.answered || data.total;
-const provisionalHtml = data.stoppedEarly ? '<p style="font-family:Arial,sans-serif;font-size:13px;line-height:1.6;color:#5b4f63;margin:0 0 20px;padding:12px 14px;background:#f5f1e8;border-left:4px solid #c8a96b;border-radius:4px;">You stopped after batch ' + ((data.batches && data.batches.length) || Math.round(answeredTotal / 50)) + ', so these results are provisional. They are based on the ' + answeredTotal + ' questions you answered.</p>' : '';
-const nextKey = PATHWAY_BY_LABEL[data.tier] || ((data.tier === 'Tier 1' && Number(data.percent) < LAUNCHPAD_BELOW) ? 'launchpad' : TIER_PATHWAY[data.tier]); const nextPw = nextKey ? IL_PATHWAYS[nextKey] : null;
-const branchKey = TIER_PATHWAY[data.tier] ? (BRANCH_PATHWAY[data.branchOfLaw] || '') : ''; const branchPw = branchKey ? IL_PATHWAYS[branchKey] : null;
-const nextTitle = nextPw ? (branchPw ? ('Your pathways: ' + nextPw.name + ' (opens ' + nextPw.month + ') and ' + branchPw.name + ' (opens ' + branchPw.month + ')') : ('The ' + nextPw.name + ' pathway opens in ' + nextPw.month)) : 'Our learning pathways open January to March 2027';
-const nextLink = WAITLIST_URL + (nextKey ? '?pathway=' + nextKey + (branchPw ? ',' + branchKey : '') : '');
-const nextCta = nextPw ? (branchPw ? 'Notify me when they open' : 'Notify me when it opens') : 'Notify me when pathways open';
-const passBg = passed ? 'rgba(12,163,12,0.25)' : 'rgba(208,59,59,0.25)';
-const threshold = TIER_THRESHOLDS[data.tier] || 75;
-const meaning = TIER_MEANING[data.tier] || (nextPw ? (passed ? ('You met the ' + threshold + '% passing bar for the ' + nextPw.name + ' exam. You already handle the core legal English of this kind of case work, and the pathway builds on it step by step.') : ('This exam measures the legal English used in ' + nextPw.name + ' work. Your category scores show where to focus first, and the pathway covers each of these areas step by step.')) : '');
-const strongest = breakdown.length ? breakdown[0] : null;
-const growth = breakdown.length ? breakdown[breakdown.length - 1] : null;
-const barRows = breakdown.map(function (b) { return barRowHtml(b, threshold); }).join('');
-const tableRows = breakdown.map(tableRowHtml).join('');
-const calloutsHtml = (strongest && growth) ? ('<table role="presentation" width="100%" style="border-collapse:collapse;margin-top:16px;"><tr><td style="width:50%;padding:14px;background:#fbf8f2;border:1px solid #e6ddd0;border-radius:8px;" valign="top"><div style="font-family:Arial,sans-serif;font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:#0ca30c;font-weight:700;">Strongest area</div><div style="font-family:Arial,sans-serif;font-size:15px;font-weight:700;margin-top:4px;color:#241626;">' + strongest.cat + '</div><div style="font-family:Arial,sans-serif;font-size:13px;color:#7d7084;margin-top:2px;">' + strongest.percent + '% correct</div></td><td style="width:4%;"></td><td style="width:46%;padding:14px;background:#fbf8f2;border:1px solid #e6ddd0;border-radius:8px;" valign="top"><div style="font-family:Arial,sans-serif;font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:#d03b3b;font-weight:700;">Growth area</div><div style="font-family:Arial,sans-serif;font-size:15px;font-weight:700;margin-top:4px;color:#241626;">' + growth.cat + '</div><div style="font-family:Arial,sans-serif;font-size:13px;color:#7d7084;margin-top:2px;">' + growth.percent + '% correct</div></td></tr></table>') : '';
-const html = '<div style="font-family:Georgia,\'Times New Roman\',serif;max-width:640px;margin:0 auto;color:#241626;background:#f5f1e8;">' + '<div style="background:linear-gradient(165deg,#2a1b33,#3a2644);padding:32px 28px;border-radius:12px 12px 0 0;color:#fff;">' + LOGO_IMG + '<div style="font-family:Arial,sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;opacity:0.8;">Legal English Proficiency Assessment</div>' + '<h1 style="font-family:Arial,sans-serif;margin:10px 0 4px;font-size:22px;color:#c8a96b;">' + tierName_(data.tier) + ' Proficiency Exam' + lengthSuffix_(data) + '</h1>' + '<div style="font-family:Arial,sans-serif;font-size:13px;opacity:0.85;">' + (data.name || 'Candidate') + ' &middot; completed ' + formatDate(data.completedAt) + '</div>' + '<div style="font-family:Arial,sans-serif;font-size:42px;font-weight:800;color:#c8a96b;margin-top:16px;">' + data.percent + '%</div>' + '<div style="font-family:Arial,sans-serif;font-size:13px;opacity:0.85;">' + data.score + ' of ' + answeredTotal + ' questions correct</div>' + '<div style="display:inline-block;margin-top:14px;padding:6px 14px;border-radius:20px;background:' + passBg + ';font-family:Arial,sans-serif;font-weight:700;font-size:12px;">' + passText + '</div>' + '<div style="margin-top:16px;font-family:Arial,sans-serif;font-size:12px;opacity:0.75;">' + (reportId ? 'Report ID <b>' + reportId : 'Result ID <b>' + resultId) + '</b> &middot; Passing threshold: ' + threshold + '%</div>' + '</div>' + '<div style="background:#fbf8f2;padding:28px;border:1px solid #e6ddd0;border-top:none;">' + provisionalHtml + '<h2 style="font-family:Arial,sans-serif;font-size:16px;margin:0 0 4px;">Score by category</h2>' + '<p style="font-family:Arial,sans-serif;font-size:12px;color:#7d7084;margin:0 0 10px;">Percentage correct in each area, against the ' + tierName_(data.tier) + ' passing threshold of ' + threshold + '%.</p>' + '<table role="presentation" width="100%" style="border-collapse:collapse;">' + barRows + '</table>' + calloutsHtml + '<h2 style="font-family:Arial,sans-serif;font-size:16px;margin:28px 0 4px;">Full breakdown</h2>' + '<table role="presentation" width="100%" style="border-collapse:collapse;">' + '<tr><th style="text-align:left;padding:8px 10px;border-bottom:2px solid #241626;font-family:Arial,sans-serif;font-size:12px;">Category</th><th style="text-align:right;padding:8px 10px;border-bottom:2px solid #241626;font-family:Arial,sans-serif;font-size:12px;">Correct</th><th style="text-align:right;padding:8px 10px;border-bottom:2px solid #241626;font-family:Arial,sans-serif;font-size:12px;">Score</th></tr>' + tableRows + '<tr><td style="padding:8px 10px;font-family:Arial,sans-serif;font-size:13px;font-weight:700;">Overall</td><td style="padding:8px 10px;text-align:right;font-family:Arial,sans-serif;font-size:13px;font-weight:700;">' + data.score + ' / ' + answeredTotal + '</td><td style="padding:8px 10px;text-align:right;font-family:Arial,sans-serif;font-size:13px;font-weight:700;">' + data.percent + '%</td></tr>' + '</table>' + '<h2 style="font-family:Arial,sans-serif;font-size:16px;margin:28px 0 8px;">What this score means</h2>' + '<p style="font-family:Arial,sans-serif;font-size:13px;line-height:1.6;color:#5b4f63;margin:0;">' + meaning + '</p>' + '<h2 style="font-family:Arial,sans-serif;font-size:16px;margin:28px 0 8px;">Next steps</h2>' + '<table role="presentation" width="100%" style="border-collapse:collapse;background:#2b1b33;border-radius:8px;">' + '<tr><td style="padding:16px 18px;">' + '<div style="font-family:Arial,sans-serif;font-size:14px;font-weight:700;color:#c8a96b;">' + nextTitle + '</div>' + '<div style="font-family:Arial,sans-serif;font-size:12px;color:#c6b6cc;margin-top:2px;">Save your code: 15% off your first pathway when it opens. Valid for 180 days from this result.</div>' + '<div style="display:inline-block;margin-top:10px;padding:6px 12px;background:#3a2847;border-radius:6px;font-family:monospace;font-size:13px;color:#c8a96b;font-weight:700;letter-spacing:1px;">' + PROMO_CODE + '</div>' + '<div style="margin-top:14px;"><a href="' + nextLink + '" style="display:inline-block;padding:9px 16px;background:#c8a96b;color:#2b1b33;border-radius:6px;font-family:Arial,sans-serif;font-size:13px;font-weight:700;text-decoration:none;">' + nextCta + '</a></div>' + '</td></tr>' + '</table>' + '<p style="font-family:Arial,sans-serif;font-size:11px;color:#7d7084;margin-top:24px;">' + verifyLine + '</p>' + '</div>' + '<div style="font-family:Arial,sans-serif;font-size:11px;color:#7d7084;text-align:center;padding:16px;">Ingleslegal &middot; Legal English Proficiency Assessment &middot; <a href="https://www.ingleslegal.com" style="color:#7d7084;">ingleslegal.com</a></div>' + '</div>';
-const subject = 'Your ' + tierName_(data.tier) + ' results: ' + data.percent + '% — ' + passText;
-const plainText = 'Your ' + tierName_(data.tier) + ' exam results: ' + data.score + '/' + answeredTotal + ' (' + data.percent + '%) — ' + passText + (reportId ? '. Report ID: ' + reportId + ' (verify: ' + verifyUrl + ')' : '. Result ID: ' + resultId) + '. Strongest area: ' + (strongest ? strongest.cat : 'n/a') + '. Growth area: ' + (growth ? growth.cat : 'n/a') + '.';
-GmailApp.sendEmail(data.email, subject, plainText, { htmlBody: html, name: 'Ingleslegal Exams', from: 'exams@ingleslegal.com', replyTo: 'exams@ingleslegal.com' });
-}
+// sendResultsEmail: replaced by RESULTS EMAIL v2 at the end of this file.
 /* ===== ADD-ON FOR VOCABULARY EXAM RESULTS =====
    Paste the two functions below at the END of your existing Code.gs
    (after sendResultsEmail), and change ONE line inside doPost — see note below.
@@ -205,33 +182,7 @@ function handleVocab(data) {
   if (data.email) { sendVocabResultsEmail(data, resultId); }
 }
  
-function sendVocabResultsEmail(data, resultId) { const vReportId = (Number(data.percent) >= 75 && /^IL-[A-Z0-9]{1,5}-[A-Z2-9]{8}$/.test(String(data.certId || ''))) ? String(data.certId) : '';
-  const categoryLabel = String(data.category || '').replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
-  const variantLabel = data.variant === 'half' ? 'Half Exam' : String(data.variant || '').indexOf('full') !== -1 ? 'Full Exam' : ('Section ' + data.variant);
-  const html = '<div style="font-family:Georgia,\'Times New Roman\',serif;max-width:640px;margin:0 auto;color:#241626;background:#f5f1e8;">'
-    + '<div style="background:linear-gradient(165deg,#2a1b33,#3a2644);padding:32px 28px;border-radius:12px 12px 0 0;color:#fff;">' + LOGO_IMG
-    + '<div style="font-family:Arial,sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;opacity:0.8;">Legal Vocabulary Exam</div>'
-    + '<h1 style="font-family:Arial,sans-serif;margin:10px 0 4px;font-size:22px;color:#c8a96b;">' + categoryLabel + '</h1>'
-    + '<div style="font-family:Arial,sans-serif;font-size:13px;opacity:0.85;">' + (data.name || 'Candidate') + ' &middot; ' + variantLabel + '</div>'
-    + '<div style="font-family:Arial,sans-serif;font-size:42px;font-weight:800;color:#c8a96b;margin-top:16px;">' + data.percent + '%</div>'
-    + '<div style="font-family:Arial,sans-serif;font-size:13px;opacity:0.85;">' + data.correct + ' of ' + data.total + ' questions correct</div>'
-    + '<div style="margin-top:16px;font-family:Arial,sans-serif;font-size:12px;opacity:0.75;">' + (vReportId ? 'Report ID <b>' + vReportId + '</b> &middot; <a href="https://ingleslegal-hub.github.io/ingleslegal-exam/verify.html?id=' + vReportId + '" style="color:#c8a96b;">Verify this report</a>' : 'Result ID <b>' + resultId + '</b>') + '</div>'
-    + '</div>'
-    + '<div style="background:#fbf8f2;padding:28px;border:1px solid #e6ddd0;border-top:none;">'
-    + '<p style="font-family:Arial,sans-serif;font-size:13px;line-height:1.6;color:#5b4f63;margin:0;">Thanks for taking the Ingleslegal vocabulary exam. Keep practicing the terms you missed and try a different section or category any time — vocabulary mastery builds the foundation for the proficiency exams (Intermediate, Advanced and Expert).</p>'
-    + '<table role="presentation" width="100%" style="border-collapse:collapse;background:#2b1b33;border-radius:8px;margin-top:20px;">'
-    + '<tr><td style="padding:16px 18px;">'
-    + '<div style="font-family:Arial,sans-serif;font-size:14px;font-weight:700;color:#c8a96b;">Ready for the next step?</div>'
-    + '<div style="font-family:Arial,sans-serif;font-size:12px;color:#c6b6cc;margin-top:2px;">Take a proficiency exam (Intermediate, Advanced or Expert) to receive a shareable Legal English Proficiency Report.</div>'
-    + '</td></tr>'
-    + '</table>'
-    + '</div>'
-    + '<div style="font-family:Arial,sans-serif;font-size:11px;color:#7d7084;text-align:center;padding:16px;">Ingleslegal &middot; Legal English Vocabulary &middot; <a href="https://www.ingleslegal.com" style="color:#7d7084;">ingleslegal.com</a></div>'
-    + '</div>';
-  const subject = 'Your vocabulary exam results: ' + data.percent + '%';
-  const plainText = 'Your vocabulary exam results (' + categoryLabel + ', ' + variantLabel + '): ' + data.correct + '/' + data.total + ' (' + data.percent + '%)' + (vReportId ? '. Report ID: ' + vReportId + ' (verify: https://ingleslegal-hub.github.io/ingleslegal-exam/verify.html?id=' + vReportId + ')' : '. Result ID: ' + resultId) + '.';
-  GmailApp.sendEmail(data.email, subject, plainText, { htmlBody: html, name: 'Ingleslegal Exams', from: 'exams@ingleslegal.com', replyTo: 'exams@ingleslegal.com' });
-}
+// sendVocabResultsEmail: replaced by RESULTS EMAIL v2 at the end of this file.
  
 /* ===== THE ONE-LINE CHANGE =====
    Inside your existing doPost(e) function, find this line:
@@ -422,68 +373,7 @@ function sendWaitlistEmail_(name, email, keys) {
 /* ===== Legal translation exams: Spanish results email =====
    Called from sendResultsEmail when data.tier is one of TRANSLATION_EXAMS.
    Same layout and colors as the other results emails. */
-function sendTranslationEmail_(data, breakdown, resultId) {
-  var ex = TRANSLATION_EXAMS[data.tier];
-  var passed = !!data.passed;
-  var reportId = (passed && /^IL-[A-Z0-9]{1,5}-[A-Z2-9]{8}$/.test(String(data.certId || ''))) ? String(data.certId) : '';
-  var verifyUrl = IL_EXAM_BASE + 'verify.html' + (reportId ? '?id=' + reportId : '');
-  var answered = data.answered || data.total;
-  var threshold = 75;
-  var passText = (passed ? 'APROBADO' : 'Aún no aprobado') + (data.stoppedEarly ? ' (provisional)' : '');
-  var lengthText = data.length === 'half' ? ' &middot; Medio examen (' + data.total + ' preguntas)' : '';
-  if (data.stoppedEarly) lengthText = ' &middot; Detenido después del bloque ' + ((data.batches && data.batches.length) || Math.round(answered / 50)) + ' (' + answered + ' de ' + data.total + ' preguntas)';
-  var pw = IL_PATHWAYS[ex.next];
-  var month = MONTHS_ES[pw.month] || pw.month;
-  var strongest = breakdown.length ? breakdown[0] : null;
-  var growth = breakdown.length ? breakdown[breakdown.length - 1] : null;
-  var F = 'font-family:Arial,sans-serif;';
-  var provisionalHtml = data.stoppedEarly ? '<p style="' + F + 'font-size:13px;line-height:1.6;color:#5b4f63;margin:0 0 20px;padding:12px 14px;background:#f5f1e8;border-left:4px solid #c8a96b;border-radius:4px;">Usted se detuvo antes de terminar, así que estos resultados son provisionales. Se basan en las ' + answered + ' preguntas que respondió.</p>' : '';
-  var calloutsHtml = (strongest && growth && breakdown.length > 1) ? ('<table role="presentation" width="100%" style="border-collapse:collapse;margin-top:16px;"><tr><td style="width:48%;padding:14px;background:#fbf8f2;border:1px solid #e6ddd0;border-radius:8px;" valign="top"><div style="' + F + 'font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:#0ca30c;font-weight:700;">Área más fuerte</div><div style="' + F + 'font-size:15px;font-weight:700;margin-top:4px;color:#241626;">' + esc_(strongest.cat) + '</div><div style="' + F + 'font-size:13px;color:#7d7084;margin-top:2px;">' + strongest.percent + '% correctas</div></td><td style="width:4%;"></td><td style="width:48%;padding:14px;background:#fbf8f2;border:1px solid #e6ddd0;border-radius:8px;" valign="top"><div style="' + F + 'font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:#d03b3b;font-weight:700;">Área para repasar</div><div style="' + F + 'font-size:15px;font-weight:700;margin-top:4px;color:#241626;">' + esc_(growth.cat) + '</div><div style="' + F + 'font-size:13px;color:#7d7084;margin-top:2px;">' + growth.percent + '% correctas</div></td></tr></table>') : '';
-  var meaning = passed
-    ? 'Superó el ' + threshold + '% en el nivel ' + ex.level + ' de traducción jurídica del español al inglés.' + (ex.nextLevelFile ? ' Ya puede presentar el nivel ' + ex.nextLevelName + '.' : ' Es el nivel más alto de este examen.')
-    : 'Este examen mide cómo traduce al inglés la terminología y las expresiones jurídicas que usa en su trabajo. El puntaje por área le muestra qué repasar primero. Revise las explicaciones de la pantalla de resultados y vuelva a presentarlo para medir su progreso.';
-  var nextLevelBtn = (passed && ex.nextLevelFile) ? ' <a href="' + IL_EXAM_BASE + ex.nextLevelFile + '" style="display:inline-block;margin-left:6px;padding:8px 15px;border:2px solid #c8a96b;color:#c8a96b;border-radius:6px;' + F + 'font-size:13px;font-weight:700;text-decoration:none;">Presentar el nivel ' + ex.nextLevelName + '</a>' : '';
-  var verifyLine = reportId
-    ? 'Cualquier persona puede verificar este Proficiency Report en la <a href="' + verifyUrl + '" style="color:#7d7084;">página de verificación de Ingleslegal</a> con el ID <b>' + reportId + '</b>. ¿Preguntas? Escríbanos a exams@ingleslegal.com.'
-    : 'Guarde este ID de resultado para sus registros. ¿Preguntas? Escríbanos a exams@ingleslegal.com.';
-  var tableRows = breakdown.map(tableRowHtml).join('');
-  var barRows = breakdown.map(function (b) { return barRowHtml(b, threshold); }).join('');
-  var html = '<div style="font-family:Georgia,\'Times New Roman\',serif;max-width:640px;margin:0 auto;color:#241626;background:#f5f1e8;">'
-    + '<div style="background:linear-gradient(165deg,#2a1b33,#3a2644);padding:32px 28px;border-radius:12px 12px 0 0;color:#fff;">' + LOGO_IMG
-    + '<div style="' + F + 'font-size:11px;letter-spacing:1px;text-transform:uppercase;opacity:0.8;">Examen de traducción jurídica &middot; Español &rarr; inglés</div>'
-    + '<h1 style="' + F + 'margin:10px 0 4px;font-size:22px;color:#c8a96b;">Nivel ' + ex.level + lengthText + '</h1>'
-    + '<div style="' + F + 'font-size:13px;opacity:0.85;">' + esc_(data.name || 'Candidato') + ' &middot; ' + formatDateEs_(data.completedAt) + '</div>'
-    + '<div style="' + F + 'font-size:42px;font-weight:800;color:#c8a96b;margin-top:16px;">' + data.percent + '%</div>'
-    + '<div style="' + F + 'font-size:13px;opacity:0.85;">' + data.score + ' de ' + answered + ' respuestas correctas</div>'
-    + '<div style="display:inline-block;margin-top:14px;padding:6px 14px;border-radius:20px;background:' + (passed ? 'rgba(12,163,12,0.25)' : 'rgba(208,59,59,0.25)') + ';' + F + 'font-weight:700;font-size:12px;">' + passText + '</div>'
-    + '<div style="margin-top:16px;' + F + 'font-size:12px;opacity:0.75;">' + (reportId ? 'ID del informe <b>' + reportId : 'ID del resultado <b>' + resultId) + '</b> &middot; Puntaje mínimo: ' + threshold + '%</div>'
-    + '</div>'
-    + '<div style="background:#fbf8f2;padding:28px;border:1px solid #e6ddd0;border-top:none;">' + provisionalHtml
-    + '<h2 style="' + F + 'font-size:16px;margin:0 0 4px;">Puntaje por área</h2>'
-    + '<p style="' + F + 'font-size:12px;color:#7d7084;margin:0 0 10px;">Porcentaje de respuestas correctas en cada área, frente al mínimo de ' + threshold + '%.</p>'
-    + '<table role="presentation" width="100%" style="border-collapse:collapse;">' + barRows + '</table>' + calloutsHtml
-    + '<h2 style="' + F + 'font-size:16px;margin:28px 0 4px;">Detalle</h2>'
-    + '<table role="presentation" width="100%" style="border-collapse:collapse;"><tr><th style="text-align:left;padding:8px 10px;border-bottom:2px solid #241626;' + F + 'font-size:12px;">Área</th><th style="text-align:right;padding:8px 10px;border-bottom:2px solid #241626;' + F + 'font-size:12px;">Correctas</th><th style="text-align:right;padding:8px 10px;border-bottom:2px solid #241626;' + F + 'font-size:12px;">Puntaje</th></tr>' + tableRows
-    + '<tr><td style="padding:8px 10px;' + F + 'font-size:13px;font-weight:700;">Total</td><td style="padding:8px 10px;text-align:right;' + F + 'font-size:13px;font-weight:700;">' + data.score + ' / ' + answered + '</td><td style="padding:8px 10px;text-align:right;' + F + 'font-size:13px;font-weight:700;">' + data.percent + '%</td></tr></table>'
-    + '<h2 style="' + F + 'font-size:16px;margin:28px 0 8px;">Qué significa su puntaje</h2>'
-    + '<p style="' + F + 'font-size:13px;line-height:1.6;color:#5b4f63;margin:0;">' + meaning + '</p>'
-    + '<h2 style="' + F + 'font-size:16px;margin:28px 0 8px;">Siguientes pasos</h2>'
-    + '<table role="presentation" width="100%" style="border-collapse:collapse;background:#2b1b33;border-radius:8px;"><tr><td style="padding:16px 18px;">'
-    + '<div style="' + F + 'font-size:14px;font-weight:700;color:#c8a96b;">La ruta ' + pw.name + ' abre en ' + month + '</div>'
-    + '<div style="' + F + 'font-size:12px;color:#c6b6cc;margin-top:2px;">Guarde su código: 15% de descuento en su primera ruta cuando abra. Válido por 180 días desde este resultado.</div>'
-    + '<div style="display:inline-block;margin-top:10px;padding:6px 12px;background:#3a2847;border-radius:6px;font-family:monospace;font-size:13px;color:#c8a96b;font-weight:700;letter-spacing:1px;">' + PROMO_CODE + '</div>'
-    + '<div style="margin-top:14px;"><a href="' + WAITLIST_URL + '?pathway=' + ex.next + '" style="display:inline-block;padding:9px 16px;background:#c8a96b;color:#2b1b33;border-radius:6px;' + F + 'font-size:13px;font-weight:700;text-decoration:none;">Avisarme cuando abra</a>' + nextLevelBtn + '</div>'
-    + '</td></tr></table>'
-    + '<p style="' + F + 'font-size:11px;color:#7d7084;margin-top:24px;">' + verifyLine + '</p>'
-    + '</div>'
-    + '<div style="' + F + 'font-size:11px;color:#7d7084;text-align:center;padding:16px;">Ingleslegal &middot; Inglés jurídico para profesionales latinoamericanos &middot; <a href="https://www.ingleslegal.com" style="color:#7d7084;">ingleslegal.com</a></div>'
-    + '</div>';
-  var subject = 'Sus resultados del examen de traducción (' + ex.level + '): ' + data.percent + '% — ' + passText;
-  var plainText = 'Examen de traducción jurídica, nivel ' + ex.level + ': ' + data.score + '/' + answered + ' (' + data.percent + '%) — ' + passText
-    + (reportId ? '. ID del informe: ' + reportId + ' (verificación: ' + verifyUrl + ')' : '. ID del resultado: ' + resultId)
-    + '. Área más fuerte: ' + (strongest ? strongest.cat : 'n/d') + '. Área para repasar: ' + (growth ? growth.cat : 'n/d') + '.';
-  GmailApp.sendEmail(data.email, subject, plainText, { htmlBody: html, name: 'Ingleslegal Exams', from: 'exams@ingleslegal.com', replyTo: 'exams@ingleslegal.com' });
-}
+// sendTranslationEmail_: replaced by RESULTS EMAIL v2 at the end of this file.
 function formatDateEs_(iso) {
   var m = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   try {
@@ -491,4 +381,395 @@ function formatDateEs_(iso) {
     var p = Utilities.formatDate(d, 'America/Bogota', 'd M yyyy').split(' ');
     return p[0] + ' de ' + m[Number(p[1]) - 1] + ' de ' + p[2];
   } catch (err) { return iso || ''; }
+}
+
+/* ===== RESULTS EMAIL v2 (Dec 2026) =====
+   One renderer for every results email: proficiency levels, career pathways,
+   legal translation (Spanish) and vocabulary tests.
+   Adds: score hero with pass-mark bar, level per area, strengths and areas of
+   opportunity with study advice, every missed question with the correct answer and
+   explanation (grouped by area), LinkedIn share, and a footer with WhatsApp,
+   Telegram, LinkedIn and the podcast. */
+
+var IL_LINKS = {
+  site: 'https://www.ingleslegal.com',
+  exams: 'https://www.ingleslegal.com/exams',
+  whatsapp: 'https://wa.link/g37iep',
+  telegram: 'https://t.me/learn_ingleslegal',
+  linkedin: 'https://www.linkedin.com/company/ingl%C3%A9slegal/',
+  podcast: 'https://open.spotify.com/show/2msdFimxEeSWcgJ5BjrQ0y',
+  privacy: 'https://www.ingleslegal.com/privacy',
+  email: 'hello@ingleslegal.com'
+};
+var IL_THEMES = {
+  // Light lilac page, white cards, purple tiles.
+  lilac: { ink: '#2a1b33', dark: '#2a1b33', dark2: '#3a2644', gold: '#c8a96b', goldLight: '#e0c99a', bronze: '#a9713f', page: '#ece4f0', paper: '#f6f1f8', card: '#ffffff', line: '#e2d6e8', track: '#e4dae9', why: '#f3edf6', mute: '#7d6a88', body: '#5b4f63', lilac: '#c6b6cc', red: '#b8433a', green: '#2e7d4f', head: '#2a1b33' },
+  // Aubergine page with gold, like the exam screens.
+  aubergine: { ink: '#f1ebde', dark: '#1f1426', dark2: '#2a1b33', gold: '#c8a96b', goldLight: '#e0c99a', bronze: '#e0c99a', page: '#1a1120', paper: '#2a1b33', card: '#35243f', line: '#4a3656', track: '#4a3656', why: '#2c1d35', mute: '#a898b2', body: '#d9cfe0', lilac: '#c6b6cc', red: '#ef8a7f', green: '#86cf95', head: '#c8a96b' }
+};
+var IL_THEME_NAME = 'aubergine';
+var IL_C = IL_THEMES[IL_THEME_NAME];
+var IL_F = 'font-family:Poppins,Arial,Helvetica,sans-serif;';
+// Logo travels inside the email (cid:illogo), so it shows even when remote images are blocked.
+var IL_LOGO_B64 = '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';
+var IL_LOGO_TAG = '<img src="cid:illogo" width="180" alt="Ingleslegal" style="display:block;width:180px;max-width:60%;height:auto;border:0;margin:0 0 20px;">';
+function ilInlineImages_() { return { illogo: Utilities.newBlob(Utilities.base64Decode(IL_LOGO_B64), 'image/png', 'ingleslegal-logo.png') }; }
+var IL_EMAIL_BUDGET = 88000; // Gmail clips messages over ~102 KB; stay well under it.
+
+var IL_T = {
+  en: {
+    levels: { mastered: 'Mastered', proficient: 'Proficient', developing: 'Developing', priority: 'Priority' },
+    correctOf: function (c, t) { return c + ' of ' + t + ' correct'; },
+    passMark: 'Pass mark', yourScore: 'Your score', correct: 'Correct', areasPassed: 'Areas at pass level',
+    byArea: 'Your performance by area', byAreaSub: function (th) { return 'Each area is rated against the ' + th + '% pass mark.'; },
+    legend: 'Mastered 90%+ · Proficient ' + '75–89% · Developing 60–74% · Priority below 60%',
+    strengths: 'Your strengths', opportunities: 'Your areas of opportunity',
+    strengthTip: function (b) { return b.correct + ' of ' + b.total + ' correct. You can rely on this area in real case work.'; },
+    devTip: function (b, th, m) { return b.correct + ' of ' + b.total + ' correct, close to the ' + th + '% mark. Reviewing the ' + m + ' question' + (m === 1 ? '' : 's') + ' below should take you over it.'; },
+    prioTip: function (b, m) { return b.correct + ' of ' + b.total + ' correct. Start here: read the ' + m + ' explanation' + (m === 1 ? '' : 's') + ' below, note each term with its Spanish equivalent, and retake the exam in a week.'; },
+    noOpp: 'Every area is at or above the pass mark. To keep growing, try the next level or a career pathway exam.',
+    review: 'Questions to review', reviewSub: function (n) { return n + ' question' + (n === 1 ? '' : 's') + ' to review, grouped by area, with the correct answer and why.'; },
+    yourAnswer: 'Your answer', rightAnswer: 'Correct answer', why: 'Why',
+    moreOnScreen: function (n) { return n + ' more question' + (n === 1 ? '' : 's') + ' to review are on your results screen. Use "Download my results" there to keep a copy.'; },
+    perfect: 'You answered every question correctly. Nothing to review.',
+    meaning: 'What this score means',
+    shareTitlePass: 'Share your result', shareTextPass: 'Show employers and colleagues your verified Proficiency Report on LinkedIn.',
+    shareTitleFail: 'Invite a colleague', shareTextFail: 'Know someone working toward a legal career in English? Share the free exams on LinkedIn.',
+    shareBtn: 'Share on LinkedIn', verifyBtn: 'View verified report',
+    nextSteps: 'Next steps', promo: 'Save your code: 15% off your first pathway when it opens. Valid for 180 days from this result.',
+    community: 'Join the Ingleslegal community', communitySub: 'Questions about your results? Write to us. Weekly legal English on Telegram and LinkedIn, and real conversations on our podcast.',
+    links: { email: 'Email us', whatsapp: 'WhatsApp', telegram: 'Telegram', linkedin: 'LinkedIn', podcast: 'Podcast' },
+    footerLine: 'Ingleslegal · Legal English for Latin American legal professionals',
+    footerWhy: 'You are receiving this email because you took a free Ingleslegal exam.',
+    privacy: 'Privacy Policy',
+    stopped: function (n) { return 'You stopped before the end, so these results are provisional. They are based on the ' + n + ' questions you answered.'; }
+  },
+  es: {
+    levels: { mastered: 'Dominado', proficient: 'Competente', developing: 'En desarrollo', priority: 'Prioritario' },
+    correctOf: function (c, t) { return c + ' de ' + t + ' correctas'; },
+    passMark: 'Puntaje mínimo', yourScore: 'Su puntaje', correct: 'Correctas', areasPassed: 'Áreas aprobadas',
+    byArea: 'Su desempeño por área', byAreaSub: function (th) { return 'Cada área se compara con el mínimo de ' + th + '%.'; },
+    legend: 'Dominado 90%+ · Competente 75–89% · En desarrollo 60–74% · Prioritario menos de 60%',
+    strengths: 'Sus fortalezas', opportunities: 'Sus áreas de oportunidad',
+    strengthTip: function (b) { return b.correct + ' de ' + b.total + ' correctas. Puede confiar en esta área en el trabajo real.'; },
+    devTip: function (b, th, m) { return b.correct + ' de ' + b.total + ' correctas, cerca del ' + th + '%. Repasar ' + (m === 1 ? 'la pregunta' : 'las ' + m + ' preguntas') + ' de abajo debería bastar para superarlo.'; },
+    prioTip: function (b, m) { return b.correct + ' de ' + b.total + ' correctas. Empiece aquí: lea ' + (m === 1 ? 'la explicación' : 'las ' + m + ' explicaciones') + ' de abajo, anote cada término con su equivalente en inglés y vuelva a presentar el examen en una semana.'; },
+    noOpp: 'Todas las áreas están en el mínimo o por encima. Para seguir avanzando, presente el siguiente nivel.',
+    review: 'Preguntas para repasar', reviewSub: function (n) { return n + (n === 1 ? ' pregunta' : ' preguntas') + ' para repasar, por área, con la respuesta correcta y la explicación.'; },
+    yourAnswer: 'Su respuesta', rightAnswer: 'Respuesta correcta', why: 'Por qué',
+    moreOnScreen: function (n) { return 'Hay ' + n + (n === 1 ? ' pregunta más' : ' preguntas más') + ' para repasar en su pantalla de resultados. Use "Descargar" allí para guardar una copia.'; },
+    perfect: 'Respondió todas las preguntas correctamente. No hay nada que repasar.',
+    meaning: 'Qué significa su puntaje',
+    shareTitlePass: 'Comparta su resultado', shareTextPass: 'Muestre su Proficiency Report verificado en LinkedIn a empleadores y colegas.',
+    shareTitleFail: 'Invite a un colega', shareTextFail: '¿Conoce a alguien que quiera trabajar en inglés jurídico? Comparta los exámenes gratuitos en LinkedIn.',
+    shareBtn: 'Compartir en LinkedIn', verifyBtn: 'Ver informe verificado',
+    nextSteps: 'Siguientes pasos', promo: 'Guarde su código: 15% de descuento en su primera ruta cuando abra. Válido por 180 días desde este resultado.',
+    community: 'Únase a la comunidad Ingleslegal', communitySub: '¿Preguntas sobre sus resultados? Escríbanos. Inglés jurídico cada semana en Telegram y LinkedIn, y conversaciones reales en nuestro pódcast.',
+    links: { email: 'Escríbanos', whatsapp: 'WhatsApp', telegram: 'Telegram', linkedin: 'LinkedIn', podcast: 'Pódcast' },
+    footerLine: 'Ingleslegal · Inglés jurídico para profesionales latinoamericanos',
+    footerWhy: 'Recibe este correo porque presentó un examen gratuito de Ingleslegal.',
+    privacy: 'Política de privacidad',
+    stopped: function (n) { return 'Usted se detuvo antes de terminar, así que estos resultados son provisionales. Se basan en las ' + n + ' preguntas que respondió.'; }
+  }
+};
+
+function ilLevel_(pct) { return pct >= 90 ? 'mastered' : pct >= 75 ? 'proficient' : pct >= 60 ? 'developing' : 'priority'; }
+var IL_LEVEL_COLOR = { mastered: '#2e8b57', proficient: '#5c9e3f', developing: '#c98a1b', priority: '#c0473d' };
+
+function ilEsc_(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+function ilH2_(text, sub) {
+  return '<h2 style="' + IL_F + 'font-size:17px;color:' + IL_C.head + ';margin:32px 0 4px;">' + text + '</h2>'
+    + (sub ? '<p style="' + IL_F + 'font-size:12px;color:' + IL_C.mute + ';margin:0 0 12px;">' + sub + '</p>' : '');
+}
+
+function ilBtn_(href, label, solid) {
+  return '<a href="' + href + '" style="display:inline-block;margin:4px 6px 4px 0;padding:10px 18px;border-radius:6px;' + IL_F + 'font-size:13px;font-weight:700;text-decoration:none;'
+    + (solid ? 'background:' + IL_C.gold + ';color:' + IL_C.dark + ';' : 'border:2px solid ' + IL_C.gold + ';color:' + IL_C.gold + ';') + '">' + label + '</a>';
+}
+
+// Pass-mark bar: filled to the score, gold tick at the pass mark.
+function ilScoreBar_(pct, th, color) {
+  pct = Math.max(0, Math.min(100, Math.round(pct)));
+  var fill = pct > 0 ? '<td width="' + pct + '%" style="background:' + color + ';height:12px;line-height:12px;font-size:0;border-radius:6px 0 0 6px;">&nbsp;</td>' : '';
+  var rest = pct < 100 ? '<td style="background:rgba(255,255,255,0.15);height:12px;line-height:12px;font-size:0;">&nbsp;</td>' : '';
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-top:18px;"><tr>' + fill + rest + '</tr></table>'
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;"><tr>'
+    + '<td width="' + th + '%" style="font-size:0;line-height:0;">&nbsp;</td>'
+    + '<td style="' + IL_F + 'font-size:11px;color:' + IL_C.goldLight + ';border-left:2px solid ' + IL_C.gold + ';padding:4px 0 0 6px;white-space:nowrap;">' + th + '%</td></tr></table>';
+}
+
+function ilAreaRow_(b, t) {
+  var lv = ilLevel_(b.percent), col = IL_LEVEL_COLOR[lv];
+  return '<tr><td style="padding:10px 0 2px;' + IL_F + 'font-size:13px;color:' + IL_C.ink + ';font-weight:600;">' + ilEsc_(b.cat) + '</td>'
+    + '<td style="padding:10px 0 2px;text-align:right;white-space:nowrap;"><span style="display:inline-block;padding:2px 8px;border-radius:10px;background:' + col + ';color:#fff;' + IL_F + 'font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.4px;">' + t.levels[lv] + '</span></td></tr>'
+    + '<tr><td colspan="2" style="padding:0 0 8px;border-bottom:1px solid ' + IL_C.line + ';">'
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;"><tr>'
+    + '<td style="padding-right:10px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;"><tr>'
+    + (b.percent > 0 ? '<td width="' + Math.round(b.percent) + '%" style="background:' + col + ';height:8px;line-height:8px;font-size:0;">&nbsp;</td>' : '')
+    + (b.percent < 100 ? '<td style="background:' + IL_C.track + ';height:8px;line-height:8px;font-size:0;">&nbsp;</td>' : '')
+    + '</tr></table></td>'
+    + '<td width="110" style="' + IL_F + 'font-size:12px;color:' + IL_C.body + ';text-align:right;white-space:nowrap;"><b style="color:' + IL_C.ink + ';">' + b.percent + '%</b> &middot; ' + b.correct + '/' + b.total + '</td>'
+    + '</tr></table></td></tr>';
+}
+
+function ilCard_(accent, label, title, text) {
+  return '<tr><td style="padding:14px 16px;background:' + IL_C.card + ';border:1px solid ' + IL_C.line + ';border-left:4px solid ' + accent + ';border-radius:6px;">'
+    + '<div style="' + IL_F + 'font-size:10px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:' + accent + ';">' + label + '</div>'
+    + '<div style="' + IL_F + 'font-size:15px;font-weight:700;color:' + IL_C.ink + ';margin-top:3px;">' + ilEsc_(title) + '</div>'
+    + '<div style="' + IL_F + 'font-size:13px;line-height:1.55;color:' + IL_C.body + ';margin-top:4px;">' + text + '</div>'
+    + '</td></tr><tr><td style="height:8px;line-height:8px;font-size:0;">&nbsp;</td></tr>';
+}
+
+function ilMissedCard_(m, n, t) {
+  return '<tr><td style="padding:14px 16px;background:' + IL_C.card + ';border:1px solid ' + IL_C.line + ';border-radius:6px;">'
+    + '<div style="' + IL_F + 'font-size:13px;line-height:1.5;color:' + IL_C.ink + ';font-weight:600;">' + n + '. ' + ilEsc_(m.q) + '</div>'
+    + '<div style="' + IL_F + 'font-size:12px;line-height:1.5;margin-top:8px;color:' + IL_C.red + ';">&#10007; ' + t.yourAnswer + ': <span style="color:' + IL_C.body + ';">' + ilEsc_(m.given) + '</span></div>'
+    + '<div style="' + IL_F + 'font-size:12px;line-height:1.5;margin-top:2px;color:' + IL_C.green + ';font-weight:700;">&#10003; ' + t.rightAnswer + ': ' + ilEsc_(m.correct) + '</div>'
+    + (m.why ? '<div style="' + IL_F + 'font-size:12px;line-height:1.55;margin-top:8px;padding:8px 10px;background:' + IL_C.why + ';border-radius:4px;color:' + IL_C.body + ';"><b style="color:' + IL_C.bronze + ';">' + t.why + ':</b> ' + ilEsc_(m.why) + '</div>' : '')
+    + '</td></tr><tr><td style="height:8px;line-height:8px;font-size:0;">&nbsp;</td></tr>';
+}
+
+function ilLinkedInUrl_(url) { return 'https://www.linkedin.com/sharing/share-offsite/?url=' + encodeURIComponent(url); }
+
+/* opts: { lang, eyebrow, title, subtitle, name, dateText, percent, score, answered, passed, passText, idLabel, idValue,
+           threshold, breakdown, missed, stoppedEarly, meaning, verifyUrl (only when a report was issued),
+           nextHtml (pathway block, already built), footnote } */
+function ilRenderEmail_(o) {
+  var t = IL_T[o.lang || 'en'];
+  var th = o.threshold || 75;
+  var heroColor = o.passed ? '#5c9e3f' : (o.percent >= 60 ? '#c98a1b' : '#b8433a');
+  var bd = (o.breakdown || []).slice();
+  var passedAreas = bd.filter(function (b) { return b.percent >= th; }).length;
+
+  var head = '<div style="background:' + IL_C.dark + ';background-image:linear-gradient(165deg,' + IL_C.dark + ',' + IL_C.dark2 + ');padding:32px 28px 26px;border-radius:12px 12px 0 0;color:#fff;">'
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;"><tr><td valign="top">' + IL_LOGO_TAG + '</td>'
+    + '<td valign="top" align="right" style="text-align:right;"><a href="mailto:' + IL_LINKS.email + '" style="display:inline-block;padding:8px 14px;border:1px solid ' + IL_C.gold + ';border-radius:18px;color:' + IL_C.gold + ';' + IL_F + 'font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap;">&#9993;&nbsp; ' + IL_LINKS.email + '</a></td></tr></table>'
+    + '<div style="' + IL_F + 'font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:' + IL_C.goldLight + ';">' + o.eyebrow + '</div>'
+    + '<h1 style="' + IL_F + 'margin:8px 0 4px;font-size:22px;line-height:1.3;color:#fff;">' + o.title + '</h1>'
+    + '<div style="' + IL_F + 'font-size:13px;color:' + IL_C.lilac + ';">' + ilEsc_(o.name) + ' &middot; ' + o.dateText + (o.subtitle ? ' &middot; ' + o.subtitle : '') + '</div>'
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-top:22px;"><tr>'
+    + '<td width="120" valign="middle"><div style="width:104px;height:104px;border-radius:52px;border:4px solid ' + IL_C.gold + ';text-align:center;' + IL_F + '">'
+    + '<div style="font-size:32px;font-weight:800;color:' + IL_C.gold + ';line-height:78px;height:74px;">' + o.percent + '%</div>'
+    + '<div style="font-size:10px;color:' + IL_C.lilac + ';line-height:12px;text-transform:uppercase;letter-spacing:0.6px;">' + t.yourScore + '</div></div></td>'
+    + '<td valign="middle" style="padding-left:16px;">'
+    + '<div style="display:inline-block;padding:6px 14px;border-radius:20px;background:' + heroColor + ';' + IL_F + 'font-weight:700;font-size:12px;letter-spacing:0.5px;color:#fff;">' + o.passText + '</div>'
+    + '<div style="' + IL_F + 'font-size:14px;color:#fff;margin-top:10px;">' + t.correctOf(o.score, o.answered) + '</div>'
+    + '<div style="' + IL_F + 'font-size:12px;color:' + IL_C.lilac + ';margin-top:4px;">' + o.idLabel + ' <b style="color:#fff;">' + o.idValue + '</b></div>'
+    + '</td></tr></table>'
+    + ilScoreBar_(o.percent, th, heroColor)
+    + '</div>';
+
+  // Three quick stats
+  var stat = function (val, label, last) { return '<td width="33%" style="padding:16px 8px;text-align:center;background:' + IL_C.dark2 + ';' + (last ? '' : 'border-right:1px solid ' + IL_C.dark + ';') + '"><div style="' + IL_F + 'font-size:22px;font-weight:800;color:' + IL_C.gold + ';">' + val + '</div><div style="' + IL_F + 'font-size:10px;color:' + IL_C.lilac + ';text-transform:uppercase;letter-spacing:0.8px;margin-top:3px;">' + label + '</div></td>'; };
+  var stats = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-radius:8px;overflow:hidden;background:' + IL_C.dark2 + ';border:1px solid ' + IL_C.gold + ';"><tr>'
+    + stat(o.score + '/' + o.answered, t.correct) + stat(th + '%', t.passMark) + stat(passedAreas + '/' + bd.length, t.areasPassed, true)
+    + '</tr></table>';
+
+  var provisional = o.stoppedEarly ? '<p style="' + IL_F + 'font-size:13px;line-height:1.6;color:' + IL_C.body + ';margin:0 0 16px;padding:12px 14px;background:' + IL_C.why + ';border-left:4px solid ' + IL_C.gold + ';border-radius:4px;">' + t.stopped(o.answered) + '</p>' : '';
+
+  var areas = ilH2_(t.byArea, t.byAreaSub(th))
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">' + bd.map(function (b) { return ilAreaRow_(b, t); }).join('') + '</table>'
+    + '<p style="' + IL_F + 'font-size:11px;color:' + IL_C.mute + ';margin:8px 0 0;">' + t.legend + '</p>';
+
+  // Strengths: top areas at/above pass (max 2). Opportunities: weakest areas below pass (max 3).
+  var missed = o.missed || [];
+  var missedIn = function (cat) { return missed.filter(function (m) { return m.cat === cat; }).length || 0; };
+  var strengths = bd.filter(function (b) { return b.percent >= th; }).slice(0, 2);
+  var opps = bd.filter(function (b) { return b.percent < th; }).slice(-3).reverse();
+  var sw = ilH2_(t.strengths) + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">'
+    + (strengths.length ? strengths.map(function (b) { return ilCard_(IL_LEVEL_COLOR.mastered, t.levels[ilLevel_(b.percent)] + ' &middot; ' + b.percent + '%', b.cat, t.strengthTip(b)); }).join('')
+      : ilCard_(IL_C.bronze, '', bd.length ? bd[0].cat : '', bd.length ? t.devTip(bd[0], th, bd[0].total - bd[0].correct) : ''))
+    + '</table>'
+    + ilH2_(t.opportunities) + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">'
+    + (opps.length ? opps.map(function (b) {
+        var lv = ilLevel_(b.percent), m = missedIn(b.cat) || (b.total - b.correct);
+        return ilCard_(IL_LEVEL_COLOR[lv], t.levels[lv] + ' &middot; ' + b.percent + '%', b.cat, lv === 'priority' ? t.prioTip(b, m) : t.devTip(b, th, m));
+      }).join('') : '<tr><td style="' + IL_F + 'font-size:13px;line-height:1.55;color:' + IL_C.body + ';">' + t.noOpp + '</td></tr>')
+    + '</table>';
+
+  var meaning = o.meaning ? ilH2_(t.meaning) + '<p style="' + IL_F + 'font-size:13px;line-height:1.65;color:' + IL_C.body + ';margin:0;">' + o.meaning + '</p>' : '';
+
+  // Share
+  var shareUrl = o.passed && o.verifyUrl ? o.verifyUrl : IL_LINKS.exams;
+  var shareUrl = o.passed && o.verifyUrl ? o.verifyUrl : IL_LINKS.exams;
+  var isPass = !!(o.passed && o.verifyUrl);
+  var share = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-top:30px;background:' + IL_C.dark + ';background-image:linear-gradient(135deg,' + IL_C.dark + ',' + IL_C.dark2 + ');border-radius:10px;border:2px solid ' + IL_C.gold + ';"><tr><td style="padding:22px 22px 20px;text-align:center;">'
+    + '<div style="' + IL_F + 'font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:' + IL_C.goldLight + ';">LinkedIn</div>'
+    + '<div style="' + IL_F + 'font-size:19px;font-weight:800;color:' + IL_C.gold + ';margin-top:4px;">' + (isPass ? t.shareTitlePass : t.shareTitleFail) + '</div>'
+    + '<div style="' + IL_F + 'font-size:13px;line-height:1.55;color:' + IL_C.lilac + ';margin:6px auto 14px;max-width:440px;">' + (isPass ? t.shareTextPass : t.shareTextFail) + '</div>'
+    + '<a href="' + ilLinkedInUrl_(shareUrl) + '" style="display:inline-block;margin:4px;padding:12px 22px;border-radius:6px;background:' + IL_C.gold + ';color:#2a1b33;' + IL_F + 'font-size:14px;font-weight:800;text-decoration:none;"><span style="display:inline-block;padding:0 5px;margin-right:8px;background:#2a1b33;color:' + IL_C.gold + ';border-radius:3px;font-size:12px;">in</span>' + t.shareBtn + '</a>'
+    + (isPass ? '<a href="' + o.verifyUrl + '" style="display:inline-block;margin:4px;padding:10px 20px;border-radius:6px;border:2px solid ' + IL_C.gold + ';color:' + IL_C.gold + ';' + IL_F + 'font-size:14px;font-weight:700;text-decoration:none;">' + t.verifyBtn + '</a>' : '')
+    + '</td></tr></table>';
+
+  var next = o.nextHtml ? ilH2_(t.nextSteps) + o.nextHtml : '';
+
+  // Footer
+  var pill = function (href, label) { return '<a href="' + href + '" style="display:inline-block;margin:4px;padding:8px 14px;border:1px solid ' + IL_C.gold + ';border-radius:18px;color:' + IL_C.gold + ';' + IL_F + 'font-size:12px;font-weight:700;text-decoration:none;">' + label + '</a>'; };
+  var footer = '<div style="background:' + IL_C.dark + ';padding:26px 24px;border-radius:0 0 12px 12px;text-align:center;">'
+    + '<div style="' + IL_F + 'font-size:15px;font-weight:700;color:' + IL_C.gold + ';">' + t.community + '</div>'
+    + '<div style="' + IL_F + 'font-size:12px;line-height:1.55;color:' + IL_C.lilac + ';margin:6px auto 12px;max-width:460px;">' + t.communitySub + '</div>'
+    + pill('mailto:' + IL_LINKS.email, t.links.email) + pill(IL_LINKS.whatsapp, t.links.whatsapp) + pill(IL_LINKS.telegram, t.links.telegram) + pill(IL_LINKS.linkedin, t.links.linkedin) + pill(IL_LINKS.podcast, t.links.podcast)
+    + '<div style="' + IL_F + 'font-size:12px;color:' + IL_C.lilac + ';margin-top:16px;"><a href="' + IL_LINKS.site + '" style="color:#fff;text-decoration:none;font-weight:700;">ingleslegal.com</a> &middot; <a href="mailto:' + IL_LINKS.email + '" style="color:' + IL_C.lilac + ';">' + IL_LINKS.email + '</a></div>'
+    + '<div style="' + IL_F + 'font-size:10px;line-height:1.5;color:' + IL_C.mute + ';margin-top:10px;">' + t.footerLine + '<br>' + t.footerWhy + ' <a href="' + IL_LINKS.privacy + '" style="color:' + IL_C.mute + ';">' + t.privacy + '</a></div>'
+    + '</div>';
+
+  var open = '<div style="background:' + IL_C.page + ';padding:16px 0;"><div style="max-width:640px;margin:0 auto;color:' + IL_C.ink + ';">';
+  var bodyOpen = '<div style="background:' + IL_C.paper + ';padding:26px 26px 30px;border-left:1px solid ' + IL_C.line + ';border-right:1px solid ' + IL_C.line + ';">';
+  var foot = (o.footnote ? '<p style="' + IL_F + 'font-size:11px;line-height:1.5;color:' + IL_C.mute + ';margin:24px 0 0;">' + o.footnote + '</p>' : '') + '</div>' + footer + '</div></div>';
+
+  var before = open + head + bodyOpen + provisional + stats + areas + sw + meaning + share + next;
+
+  // Missed questions, grouped by area in the order of the breakdown (weakest first), within the Gmail size budget.
+  var review = '';
+  if (missed.length) {
+    var order = bd.slice().reverse().map(function (b) { return b.cat; });
+    missed.forEach(function (m) { if (order.indexOf(m.cat) === -1) order.push(m.cat); });
+    var budget = IL_EMAIL_BUDGET - before.length - foot.length - 1500;
+    var parts = [], shown = 0, n = 0, full = false;
+    order.forEach(function (cat) {
+      if (full) return;
+      var list = missed.filter(function (m) { return m.cat === cat; });
+      if (!list.length) return;
+      var grp = '<tr><td style="padding:14px 0 6px;' + IL_F + 'font-size:12px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;color:' + IL_C.bronze + ';">' + ilEsc_(cat) + ' &middot; ' + list.length + '</td></tr>';
+      var groupHtml = '';
+      for (var i = 0; i < list.length; i++) {
+        var card = ilMissedCard_(list[i], n + 1, t);
+        if (parts.join('').length + grp.length + groupHtml.length + card.length > budget) { full = true; break; }
+        groupHtml += card; n++; shown++;
+      }
+      if (groupHtml) parts.push(grp + groupHtml);
+    });
+    var hidden = missed.length - shown;
+    review = ilH2_(t.review, t.reviewSub(missed.length))
+      + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">' + parts.join('') + '</table>'
+      + (hidden > 0 ? '<p style="' + IL_F + 'font-size:12px;line-height:1.5;color:' + IL_C.body + ';margin:6px 0 0;padding:10px 12px;background:' + IL_C.why + ';border-radius:4px;">' + t.moreOnScreen(hidden) + '</p>' : '');
+  } else if (o.score >= o.answered && o.answered > 0) {
+    review = ilH2_(t.review) + '<p style="' + IL_F + 'font-size:13px;color:' + IL_C.body + ';margin:0;">' + t.perfect + '</p>';
+  }
+
+  return before + review + foot;
+}
+
+// Pathway / next-steps block, shared by all exams.
+function ilNextBlock_(title, sub, ctaHref, ctaLabel, extraBtn, showPromo) {
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:' + IL_C.dark + ';border-radius:8px;"><tr><td style="padding:18px 20px;">'
+    + '<div style="' + IL_F + 'font-size:15px;font-weight:700;color:' + IL_C.gold + ';">' + title + '</div>'
+    + (sub ? '<div style="' + IL_F + 'font-size:12px;line-height:1.5;color:' + IL_C.lilac + ';margin-top:4px;">' + sub + '</div>' : '')
+    + (showPromo ? '<div style="display:inline-block;margin-top:12px;padding:7px 14px;background:#3a2847;border:1px dashed ' + IL_C.gold + ';border-radius:6px;font-family:monospace;font-size:15px;color:' + IL_C.gold + ';font-weight:700;letter-spacing:2px;">' + PROMO_CODE + '</div>' : '')
+    + '<div style="margin-top:14px;">' + ilBtn_(ctaHref, ctaLabel, true) + (extraBtn || '') + '</div>'
+    + '</td></tr></table>';
+}
+
+// Missed questions come from the exam page; keep them small and safe.
+function ilCleanMissed_(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 160).map(function (m) {
+    return { cat: String(m.cat || '').slice(0, 80), q: String(m.q || '').slice(0, 500), given: String(m.given || '—').slice(0, 300), correct: String(m.correct || '').slice(0, 300), why: String(m.why || '').slice(0, 700) };
+  }).filter(function (m) { return m.q && m.correct; });
+}
+
+/* ===== RESULTS EMAIL v2: senders ===== */
+
+function ilExamTitle_(tier) { return TIER_NAMES[tier] ? TIER_NAMES[tier] + ' Proficiency Exam' : tier + ' Exam'; }
+
+function sendResultsEmail(data, breakdown, resultId) {
+  if (TRANSLATION_EXAMS[data.tier]) { sendTranslationEmail_(data, breakdown, resultId); return; }
+  var passed = !!data.passed;
+  var reportId = (passed && /^IL-[A-Z0-9]{1,5}-[A-Z2-9]{8}$/.test(String(data.certId || ''))) ? String(data.certId) : '';
+  var verifyUrl = IL_EXAM_BASE + 'verify.html' + (reportId ? '?id=' + reportId : '');
+  var passText = (passed ? 'PASSED' : 'NOT YET PASSING') + (data.stoppedEarly ? ' (provisional)' : '');
+  var answered = data.answered || data.total;
+  var threshold = TIER_THRESHOLDS[data.tier] || 75;
+  var nextKey = PATHWAY_BY_LABEL[data.tier] || ((data.tier === 'Tier 1' && Number(data.percent) < LAUNCHPAD_BELOW) ? 'launchpad' : TIER_PATHWAY[data.tier]);
+  var nextPw = nextKey ? IL_PATHWAYS[nextKey] : null;
+  var branchKey = TIER_PATHWAY[data.tier] ? (BRANCH_PATHWAY[data.branchOfLaw] || '') : '';
+  var branchPw = branchKey ? IL_PATHWAYS[branchKey] : null;
+  var nextTitle = nextPw ? (branchPw ? ('Your pathways: ' + nextPw.name + ' (opens ' + nextPw.month + ') and ' + branchPw.name + ' (opens ' + branchPw.month + ')') : ('The ' + nextPw.name + ' pathway opens in ' + nextPw.month)) : 'Our learning pathways open January to March 2027';
+  var nextLink = WAITLIST_URL + (nextKey ? '?pathway=' + nextKey + (branchPw ? ',' + branchKey : '') : '');
+  var nextCta = nextPw ? (branchPw ? 'Notify me when they open' : 'Notify me when it opens') : 'Notify me when pathways open';
+  var tierNum = TIER_NAMES[data.tier] ? Number(String(data.tier).replace(/\D/g, '')) : 0;
+  var extra = '';
+  if (tierNum && passed && tierNum < 3) extra = ilBtn_(IL_EXAM_BASE + 'tier-' + (tierNum + 1) + '-exam.html', 'Take the ' + TIER_NAMES['Tier ' + (tierNum + 1)] + ' exam', false);
+  else if (!passed && TIER_NAMES[data.tier]) extra = ilBtn_(IL_EXAM_BASE + 'tier-' + tierNum + '-exam.html', 'Retake this exam', false);
+  var meaning = TIER_MEANING[data.tier] || (nextPw ? (passed ? ('You met the ' + threshold + '% passing bar for the ' + nextPw.name + ' exam. You already handle the core legal English of this kind of case work, and the pathway builds on it step by step.') : ('This exam measures the legal English used in ' + nextPw.name + ' work. Your area scores show where to focus first, and the pathway covers each of these areas step by step.')) : '');
+  var html = ilRenderEmail_({
+    lang: 'en', eyebrow: 'Legal English Proficiency Assessment',
+    title: ilExamTitle_(data.tier) + lengthSuffix_(data),
+    name: data.name || 'Candidate', dateText: 'completed ' + formatDate(data.completedAt),
+    percent: data.percent, score: data.score, answered: answered, passed: passed, passText: passText,
+    idLabel: reportId ? 'Report ID' : 'Result ID', idValue: reportId || resultId,
+    threshold: threshold, breakdown: breakdown, missed: ilCleanMissed_(data.missed), stoppedEarly: data.stoppedEarly,
+    meaning: meaning, verifyUrl: reportId ? verifyUrl : '',
+    nextHtml: ilNextBlock_(nextTitle, IL_T.en.promo, nextLink, nextCta, extra, true),
+    footnote: reportId ? 'Anyone can check this Proficiency Report on the <a href="' + verifyUrl + '" style="color:#7d7084;">Ingleslegal verify page</a> with Report ID <b>' + reportId + '</b>. Ingleslegal exams are unsupervised online benchmarks of legal English, not an official credential.' : 'Keep this Result ID for your records. Questions? Reply to this email.'
+  });
+  var strongest = breakdown.length ? breakdown[0] : null, growth = breakdown.length ? breakdown[breakdown.length - 1] : null;
+  var subject = 'Your ' + tierName_(data.tier) + ' results: ' + data.percent + '% — ' + (passed ? 'PASSED' : 'Not yet passing') + (data.stoppedEarly ? ' (provisional)' : '');
+  var plainText = 'Your ' + tierName_(data.tier) + ' exam results: ' + data.score + '/' + answered + ' (' + data.percent + '%) — ' + passText + (reportId ? '. Report ID: ' + reportId + ' (verify: ' + verifyUrl + ')' : '. Result ID: ' + resultId) + '. Strongest area: ' + (strongest ? strongest.cat : 'n/a') + '. Area of opportunity: ' + (growth ? growth.cat : 'n/a') + '.';
+  GmailApp.sendEmail(data.email, subject, plainText, { htmlBody: html, inlineImages: ilInlineImages_(), name: 'Ingleslegal Exams', from: 'exams@ingleslegal.com', replyTo: 'exams@ingleslegal.com' });
+}
+
+function sendTranslationEmail_(data, breakdown, resultId) {
+  var ex = TRANSLATION_EXAMS[data.tier];
+  var passed = !!data.passed;
+  var reportId = (passed && /^IL-[A-Z0-9]{1,5}-[A-Z2-9]{8}$/.test(String(data.certId || ''))) ? String(data.certId) : '';
+  var verifyUrl = IL_EXAM_BASE + 'verify.html' + (reportId ? '?id=' + reportId : '');
+  var answered = data.answered || data.total;
+  var threshold = 75;
+  var passText = (passed ? 'APROBADO' : 'AÚN NO APROBADO') + (data.stoppedEarly ? ' (provisional)' : '');
+  var lengthText = data.length === 'half' ? ' &middot; Medio examen (' + data.total + ' preguntas)' : '';
+  if (data.stoppedEarly) lengthText = ' &middot; Detenido (' + answered + ' de ' + data.total + ' preguntas)';
+  var pw = IL_PATHWAYS[ex.next];
+  var month = MONTHS_ES[pw.month] || pw.month;
+  var meaning = passed
+    ? 'Superó el ' + threshold + '% en el nivel ' + ex.level + ' de traducción jurídica del español al inglés.' + (ex.nextLevelFile ? ' Ya puede presentar el nivel ' + ex.nextLevelName + '.' : ' Es el nivel más alto de este examen.')
+    : 'Este examen mide cómo traduce al inglés la terminología y las expresiones jurídicas que usa en su trabajo. El puntaje por área le muestra qué repasar primero; las preguntas de abajo traen la respuesta correcta y la explicación.';
+  var extra = (passed && ex.nextLevelFile) ? ilBtn_(IL_EXAM_BASE + ex.nextLevelFile, 'Presentar el nivel ' + ex.nextLevelName, false)
+    : (!passed ? ilBtn_(IL_EXAM_BASE + 'translation/' + ({ 'Básico': 'basico', 'Intermedio': 'intermedio', 'Avanzado': 'avanzado' })[ex.level] + '-exam.html', 'Volver a presentarlo', false) : '');
+  var html = ilRenderEmail_({
+    lang: 'es', eyebrow: 'Examen de traducción jurídica &middot; Español &rarr; inglés',
+    title: 'Nivel ' + ex.level + lengthText,
+    name: data.name || 'Candidato', dateText: formatDateEs_(data.completedAt),
+    percent: data.percent, score: data.score, answered: answered, passed: passed, passText: passText,
+    idLabel: reportId ? 'ID del informe' : 'ID del resultado', idValue: reportId || resultId,
+    threshold: threshold, breakdown: breakdown, missed: ilCleanMissed_(data.missed), stoppedEarly: data.stoppedEarly,
+    meaning: meaning, verifyUrl: reportId ? verifyUrl : '',
+    nextHtml: ilNextBlock_('La ruta ' + pw.name + ' abre en ' + month, IL_T.es.promo, WAITLIST_URL + '?pathway=' + ex.next, 'Avisarme cuando abra', extra, true),
+    footnote: reportId ? 'Cualquier persona puede verificar este Proficiency Report en la <a href="' + verifyUrl + '" style="color:#7d7084;">página de verificación de Ingleslegal</a> con el ID <b>' + reportId + '</b>.' : 'Guarde este ID de resultado para sus registros. ¿Preguntas? Responda a este correo.'
+  });
+  var strongest = breakdown.length ? breakdown[0] : null, growth = breakdown.length ? breakdown[breakdown.length - 1] : null;
+  var subject = 'Sus resultados del examen de traducción (' + ex.level + '): ' + data.percent + '% — ' + (passed ? 'APROBADO' : 'Aún no aprobado') + (data.stoppedEarly ? ' (provisional)' : '');
+  var plainText = 'Examen de traducción jurídica, nivel ' + ex.level + ': ' + data.score + '/' + answered + ' (' + data.percent + '%) — ' + passText
+    + (reportId ? '. ID del informe: ' + reportId + ' (verificación: ' + verifyUrl + ')' : '. ID del resultado: ' + resultId)
+    + '. Área más fuerte: ' + (strongest ? strongest.cat : 'n/d') + '. Área de oportunidad: ' + (growth ? growth.cat : 'n/d') + '.';
+  GmailApp.sendEmail(data.email, subject, plainText, { htmlBody: html, inlineImages: ilInlineImages_(), name: 'Ingleslegal Exams', from: 'exams@ingleslegal.com', replyTo: 'exams@ingleslegal.com' });
+}
+
+function sendVocabResultsEmail(data, resultId) {
+  var passed = Number(data.percent) >= 75;
+  var vReportId = (passed && /^IL-[A-Z0-9]{1,5}-[A-Z2-9]{8}$/.test(String(data.certId || ''))) ? String(data.certId) : '';
+  var verifyUrl = IL_EXAM_BASE + 'verify.html' + (vReportId ? '?id=' + vReportId : '');
+  var categoryLabel = String(data.category || '').replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+  var variantLabel = data.variant === 'half' ? 'Half Exam' : String(data.variant || '').indexOf('full') !== -1 ? 'Full Exam' : ('Section ' + data.variant);
+  var areas = Array.isArray(data.areas) && data.areas.length ? data.areas.map(function (a) {
+    var c = Number(a.correct) || 0, t = Number(a.total) || 0;
+    return { cat: String(a.cat || ''), correct: c, total: t, percent: t ? Math.round(c / t * 1000) / 10 : 0 };
+  }).filter(function (a) { return a.total; }).sort(function (a, b) { return b.percent - a.percent; })
+    : [{ cat: categoryLabel, correct: Number(data.correct) || 0, total: Number(data.total) || 0, percent: Number(data.percent) || 0 }];
+  var html = ilRenderEmail_({
+    lang: 'en', eyebrow: 'Legal Vocabulary Test', title: categoryLabel + ' &middot; ' + variantLabel,
+    name: data.name || 'Candidate', dateText: 'completed ' + formatDate(data.completedAt),
+    percent: data.percent, score: data.correct, answered: data.total, passed: passed,
+    passText: passed ? 'PASSED' : 'KEEP PRACTICING',
+    idLabel: vReportId ? 'Report ID' : 'Result ID', idValue: vReportId || resultId,
+    threshold: 75, breakdown: areas, missed: ilCleanMissed_(data.missed), stoppedEarly: false,
+    meaning: passed ? ('You have a solid command of ' + categoryLabel + ' vocabulary.' + (data.variant === 'half' ? ' Take the Full test in this category to earn your Proficiency Report.' : '')) : ('Vocabulary is the foundation of every proficiency level. Review the questions below, then retake this test or try another category.'),
+    verifyUrl: vReportId ? verifyUrl : '',
+    nextHtml: ilNextBlock_('Ready for the next step?', 'Take a proficiency exam (Intermediate, Advanced or Expert) to measure your full legal English and earn a shareable Proficiency Report.', IL_LINKS.exams, 'Choose your next exam', ilBtn_(IL_EXAM_BASE + 'vocabulary/quiz-standalone.html', 'Try another category', false), false),
+    footnote: vReportId ? 'Anyone can check this Proficiency Report on the <a href="' + verifyUrl + '" style="color:#7d7084;">Ingleslegal verify page</a> with Report ID <b>' + vReportId + '</b>.' : 'Keep this Result ID for your records. Questions? Reply to this email.'
+  });
+  var subject = 'Your ' + categoryLabel + ' vocabulary results: ' + data.percent + '%';
+  var plainText = 'Your vocabulary test results (' + categoryLabel + ', ' + variantLabel + '): ' + data.correct + '/' + data.total + ' (' + data.percent + '%)' + (vReportId ? '. Report ID: ' + vReportId + ' (verify: ' + verifyUrl + ')' : '. Result ID: ' + resultId) + '.';
+  GmailApp.sendEmail(data.email, subject, plainText, { htmlBody: html, inlineImages: ilInlineImages_(), name: 'Ingleslegal Exams', from: 'exams@ingleslegal.com', replyTo: 'exams@ingleslegal.com' });
 }

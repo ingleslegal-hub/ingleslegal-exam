@@ -723,10 +723,16 @@ async function submitResults(score, pct, passed){
       batches: batchSummary(),
       startedAt: state.startedAt, completedAt: new Date().toISOString(),
       score, total: TOTAL, percent: Math.round(pct*1000)/10, passed, certId: (passed && state._certId) ? state._certId : "",
-      answers: QUESTIONS.map((q,i) => ({ cat: q.cat, given: state.answers[i], correct: q.a }))
+      answers: QUESTIONS.map((q,i) => ({ cat: q.cat, given: state.answers[i], correct: q.a })),
+      // Missed questions with their text, so the results email can list them with the correct answer and explanation.
+      missed: QUESTIONS.map((q,i) => ({ q: q, g: state.answers[i] }))
+        .filter(x => x.g !== null && x.g !== undefined && x.g !== x.q.a)
+        .map(x => ({ cat: x.q.cat, q: x.q.stem, given: x.q.opts[x.g], correct: x.q.opts[x.q.a], why: x.q.fb || "" }))
     };
+    const body = JSON.stringify(payload);
+    // keepalive lets the request finish if the candidate closes the tab right away (browsers cap it at 64 KB).
     const res = await fetch(RESULTS_WEBHOOK_URL, {
-      method: "POST", headers: {"Content-Type":"text/plain"}, body: JSON.stringify(payload)
+      method: "POST", headers: {"Content-Type":"text/plain"}, body: body, keepalive: body.length < 60000
     });
     document.getElementById("syncTag").textContent = res.ok ? "Results submitted." : "Could not submit automatically — please use Download and send manually.";
   } catch(e){
