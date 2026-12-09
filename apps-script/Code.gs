@@ -433,7 +433,10 @@ var IL_T = {
     review: 'Questions to review', reviewSub: function (n, k) { return (n > k ? 'The ' + k + ' to review first, from your weakest areas (' + n + ' missed in total), ' : n + ' question' + (n === 1 ? '' : 's') + ' to review, ') + 'with the correct answer and why.'; },
     reviewSubLocked: function (n, k) { return n > k ? 'The ' + k + ' to review first, from your weakest areas (' + n + ' missed in total).' : ''; },
     yourAnswer: 'Your answer', rightAnswer: 'Correct answer', why: 'Why',
-    locked: 'Correct answers and explanations unlock when you pass. Study these topics and try again tomorrow.', reviewTopic: 'Review this topic',
+    strongestTitle: 'Your strongest area', strongestTip: function (b) { return b.correct + ' of ' + b.total + ' correct. Build on this area while you work on the others.'; },
+    lockedDevTip: function (b, th) { return b.correct + ' of ' + b.total + ' correct, close to the ' + th + '% mark. A focused review of this topic should take you over it.'; },
+    lockedPrioTip: function (b) { return b.correct + ' of ' + b.total + ' correct. Start here: study this topic, review the questions below, and retake the exam after 24 hours.'; },
+    locked: 'Correct answers and explanations unlock when you pass. Study these topics and try again after 24 hours.', reviewTopic: 'Review this topic',
     wait: 'You passed, but you already took this exam in the last 24 hours, so no Proficiency Report was issued this time. Your score is recorded. Take the exam again after 24 hours to earn a verifiable report.',
     moreOnScreen: function (n) { return 'You missed ' + n + ' more question' + (n === 1 ? '' : 's') + '. See them all on your results screen, or use "Download my results" there to keep a copy.'; },
     perfect: 'You answered every question correctly. Nothing to review.',
@@ -463,7 +466,10 @@ var IL_T = {
     review: 'Preguntas para repasar', reviewSub: function (n, k) { return (n > k ? 'Las ' + k + ' para repasar primero, de sus áreas más débiles (' + n + ' incorrectas en total), ' : n + (n === 1 ? ' pregunta' : ' preguntas') + ' para repasar, ') + 'con la respuesta correcta y la explicación.'; },
     reviewSubLocked: function (n, k) { return n > k ? 'Las ' + k + ' para repasar primero, de sus áreas más débiles (' + n + ' incorrectas en total).' : ''; },
     yourAnswer: 'Su respuesta', rightAnswer: 'Respuesta correcta', why: 'Por qué',
-    locked: 'Las respuestas correctas y las explicaciones se muestran cuando aprueba. Repase estos temas y vuelva a intentarlo mañana.', reviewTopic: 'Repase este tema',
+    strongestTitle: 'Su área más fuerte', strongestTip: function (b) { return b.correct + ' de ' + b.total + ' correctas. Apóyese en esta área mientras trabaja en las demás.'; },
+    lockedDevTip: function (b, th) { return b.correct + ' de ' + b.total + ' correctas, cerca del ' + th + '%. Un repaso enfocado de este tema debería bastar para superarlo.'; },
+    lockedPrioTip: function (b) { return b.correct + ' de ' + b.total + ' correctas. Empiece aquí: estudie este tema, repase las preguntas de abajo y vuelva a presentar el examen después de 24 horas.'; },
+    locked: 'Las respuestas correctas y las explicaciones se muestran cuando aprueba. Repase estos temas y vuelva a intentarlo después de 24 horas.', reviewTopic: 'Repase este tema',
     wait: 'Aprobó, pero ya presentó este examen en las últimas 24 horas, así que esta vez no se emitió un Proficiency Report. Su puntaje quedó registrado. Vuelva a presentarlo después de 24 horas para obtener un informe verificable.',
     moreOnScreen: function (n) { return 'Tuvo ' + n + (n === 1 ? ' pregunta incorrecta más' : ' preguntas incorrectas más') + '. Véalas todas en su pantalla de resultados, o use "Descargar" allí para guardar una copia.'; },
     perfect: 'Respondió todas las preguntas correctamente. No hay nada que repasar.',
@@ -591,14 +597,14 @@ function ilRenderEmail_(o) {
   var missedIn = function (cat) { return missed.filter(function (m) { return m.cat === cat; }).length || 0; };
   var strengths = bd.filter(function (b) { return b.percent >= th; }).slice(0, 2);
   var opps = bd.filter(function (b) { return b.percent < th; }).slice(-3).reverse();
-  var sw = ilH2_(t.strengths) + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">'
+  var sw = ilH2_(strengths.length ? t.strengths : t.strongestTitle) + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">'
     + (strengths.length ? strengths.map(function (b) { return ilCard_(IL_LEVEL_COLOR.mastered, t.levels[ilLevel_(b.percent)] + ' &middot; ' + b.percent + '%', b.cat, t.strengthTip(b)); }).join('')
-      : ilCard_(IL_C.bronze, '', bd.length ? bd[0].cat : '', bd.length ? t.devTip(bd[0], th, bd[0].total - bd[0].correct) : ''))
+      : (bd.length ? ilCard_(IL_LEVEL_COLOR[ilLevel_(bd[0].percent)], t.levels[ilLevel_(bd[0].percent)] + ' &middot; ' + bd[0].percent + '%', bd[0].cat, t.strongestTip(bd[0])) : ''))
     + '</table>'
     + ilH2_(t.opportunities) + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">'
     + (opps.length ? opps.map(function (b) {
         var lv = ilLevel_(b.percent), m = missedIn(b.cat) || (b.total - b.correct);
-        return ilCard_(IL_LEVEL_COLOR[lv], t.levels[lv] + ' &middot; ' + b.percent + '%', b.cat, lv === 'priority' ? t.prioTip(b, m) : t.devTip(b, th, m));
+        return ilCard_(IL_LEVEL_COLOR[lv], t.levels[lv] + ' &middot; ' + b.percent + '%', b.cat, o.passed ? (lv === 'priority' ? t.prioTip(b, m) : t.devTip(b, th, m)) : (lv === 'priority' ? t.lockedPrioTip(b) : t.lockedDevTip(b, th)));
       }).join('') : '<tr><td style="' + IL_F + 'font-size:13px;line-height:1.55;color:' + IL_C.body + ';">' + t.noOpp + '</td></tr>')
     + '</table>';
 
