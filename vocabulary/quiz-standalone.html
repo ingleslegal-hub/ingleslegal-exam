@@ -761,8 +761,7 @@
         fetch(RESULTS_WEBHOOK_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain' },
-          body: body,
-          keepalive: body.length < 60000
+          body: body
         }).catch(() => {});
       },
 

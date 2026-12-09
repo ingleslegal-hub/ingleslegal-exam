@@ -854,9 +854,8 @@ async function submitResults(score, pct, passed){
       missed: reviewPicks(state.completedCount || QUESTIONS.length).map(i => ({ cat: QUESTIONS[i].cat, q: QUESTIONS[i].stem, given: QUESTIONS[i].opts[state.answers[i]], correct: QUESTIONS[i].opts[QUESTIONS[i].a], why: QUESTIONS[i].fb || "" }))
     };
     const body = JSON.stringify(payload);
-    // keepalive lets the request finish if the candidate closes the tab right away (browsers cap it at 64 KB).
     const res = await fetch(RESULTS_WEBHOOK_URL, {
-      method: "POST", headers: {"Content-Type":"text/plain"}, body: body, keepalive: body.length < 60000
+      method: "POST", headers: {"Content-Type":"text/plain"}, body: body
     });
     document.getElementById("syncTag").textContent = res.ok ? "Results submitted." : "Could not submit automatically — please use Download and send manually.";
   } catch(e){
