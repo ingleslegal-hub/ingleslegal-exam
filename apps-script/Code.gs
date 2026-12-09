@@ -224,6 +224,7 @@ function saveCertificate_(data) {
     if (!/^IL-[A-Z0-9]{1,5}-[A-Z2-9]{8}$/.test(id)) return json_({ ok: false, error: 'bad id' });
     var percent = Number(data.percent);
     if (!(percent >= certPassMark_(data) && percent <= 100)) return json_({ ok: false, error: 'not passing' });
+    if (data.examKey && ilTooSoon_(data.email, data.examKey)) return json_({ ok: false, error: 'wait' });
     var sh = certSheet_();
     var found = sh.getRange(2, 1, Math.max(sh.getLastRow() - 1, 1), 1).createTextFinder(id).matchEntireCell(true).findNext();
     if (found && sh.getLastRow() > 1) return json_({ ok: false, error: 'duplicate' });
@@ -430,6 +431,8 @@ var IL_T = {
     noOpp: 'Every area is at or above the pass mark. To keep growing, try the next level or a career pathway exam.',
     review: 'Questions to review', reviewSub: function (n) { return n + ' question' + (n === 1 ? '' : 's') + ' to review, grouped by area, with the correct answer and why.'; },
     yourAnswer: 'Your answer', rightAnswer: 'Correct answer', why: 'Why',
+    locked: 'Correct answers and explanations unlock when you pass. Study these topics and try again tomorrow.', reviewTopic: 'Review this topic',
+    wait: 'You passed, but you already took this exam in the last 24 hours, so no Proficiency Report was issued this time. Your score is recorded. Take the exam again after 24 hours to earn a verifiable report.',
     moreOnScreen: function (n) { return n + ' more question' + (n === 1 ? '' : 's') + ' to review are on your results screen. Use "Download my results" there to keep a copy.'; },
     perfect: 'You answered every question correctly. Nothing to review.',
     meaning: 'What this score means',
@@ -457,6 +460,8 @@ var IL_T = {
     noOpp: 'Todas las áreas están en el mínimo o por encima. Para seguir avanzando, presente el siguiente nivel.',
     review: 'Preguntas para repasar', reviewSub: function (n) { return n + (n === 1 ? ' pregunta' : ' preguntas') + ' para repasar, por área, con la respuesta correcta y la explicación.'; },
     yourAnswer: 'Su respuesta', rightAnswer: 'Respuesta correcta', why: 'Por qué',
+    locked: 'Las respuestas correctas y las explicaciones se muestran cuando aprueba. Repase estos temas y vuelva a intentarlo mañana.', reviewTopic: 'Repase este tema',
+    wait: 'Aprobó, pero ya presentó este examen en las últimas 24 horas, así que esta vez no se emitió un Proficiency Report. Su puntaje quedó registrado. Vuelva a presentarlo después de 24 horas para obtener un informe verificable.',
     moreOnScreen: function (n) { return 'Hay ' + n + (n === 1 ? ' pregunta más' : ' preguntas más') + ' para repasar en su pantalla de resultados. Use "Descargar" allí para guardar una copia.'; },
     perfect: 'Respondió todas las preguntas correctamente. No hay nada que repasar.',
     meaning: 'Qué significa su puntaje',
@@ -521,7 +526,13 @@ function ilCard_(accent, label, title, text) {
     + '</td></tr><tr><td style="height:8px;line-height:8px;font-size:0;">&nbsp;</td></tr>';
 }
 
-function ilMissedCard_(m, n, t) {
+function ilMissedCard_(m, n, t, locked) {
+  if (locked) {
+    return '<tr><td style="padding:14px 16px;background:' + IL_C.card + ';border:1px solid ' + IL_C.line + ';border-radius:6px;">'
+      + '<div style="' + IL_F + 'font-size:13px;line-height:1.5;color:' + IL_C.ink + ';font-weight:600;">' + n + '. ' + ilEsc_(m.q) + '</div>'
+      + '<div style="' + IL_F + 'font-size:12px;line-height:1.5;margin-top:8px;color:' + IL_C.red + ';">&#10007; ' + t.yourAnswer + ': <span style="color:' + IL_C.body + ';">' + ilEsc_(m.given) + '</span></div>'
+      + '</td></tr><tr><td style="height:8px;line-height:8px;font-size:0;">&nbsp;</td></tr>';
+  }
   return '<tr><td style="padding:14px 16px;background:' + IL_C.card + ';border:1px solid ' + IL_C.line + ';border-radius:6px;">'
     + '<div style="' + IL_F + 'font-size:13px;line-height:1.5;color:' + IL_C.ink + ';font-weight:600;">' + n + '. ' + ilEsc_(m.q) + '</div>'
     + '<div style="' + IL_F + 'font-size:12px;line-height:1.5;margin-top:8px;color:' + IL_C.red + ';">&#10007; ' + t.yourAnswer + ': <span style="color:' + IL_C.body + ';">' + ilEsc_(m.given) + '</span></div>'
@@ -639,14 +650,15 @@ function ilRenderEmail_(o) {
       var grp = '<tr><td style="padding:14px 0 6px;' + IL_F + 'font-size:12px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;color:' + IL_C.bronze + ';">' + ilEsc_(cat) + ' &middot; ' + list.length + '</td></tr>';
       var groupHtml = '';
       for (var i = 0; i < list.length; i++) {
-        var card = ilMissedCard_(list[i], n + 1, t);
+        var card = ilMissedCard_(list[i], n + 1, t, !o.passed);
         if (parts.join('').length + grp.length + groupHtml.length + card.length > budget) { full = true; break; }
         groupHtml += card; n++; shown++;
       }
       if (groupHtml) parts.push(grp + groupHtml);
     });
     var hidden = missed.length - shown;
-    review = ilH2_(t.review, t.reviewSub(missed.length))
+    review = ilH2_(t.review, o.passed ? t.reviewSub(missed.length) : '')
+      + (o.passed ? '' : '<p style="' + IL_F + 'font-size:13px;line-height:1.55;color:' + IL_C.body + ';margin:0 0 10px;padding:10px 12px;background:' + IL_C.why + ';border-left:4px solid ' + IL_C.gold + ';border-radius:4px;">' + t.locked + '</p>')
       + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">' + parts.join('') + '</table>'
       + (hidden > 0 ? '<p style="' + IL_F + 'font-size:12px;line-height:1.5;color:' + IL_C.body + ';margin:6px 0 0;padding:10px 12px;background:' + IL_C.why + ';border-radius:4px;">' + t.moreOnScreen(hidden) + '</p>' : '');
   } else if (o.score >= o.answered && o.answered > 0) {
@@ -682,6 +694,8 @@ function sendResultsEmail(data, breakdown, resultId) {
   if (TRANSLATION_EXAMS[data.tier]) { sendTranslationEmail_(data, breakdown, resultId); return; }
   var passed = !!data.passed;
   var reportId = (passed && /^IL-[A-Z0-9]{1,5}-[A-Z2-9]{8}$/.test(String(data.certId || ''))) ? String(data.certId) : '';
+  var blocked = !!reportId && ilTooSoon_(data.email, data.tier);
+  if (blocked) reportId = '';
   var verifyUrl = IL_EXAM_BASE + 'verify.html' + (reportId ? '?id=' + reportId : '');
   var passText = (passed ? 'PASSED' : 'NOT YET PASSING') + (data.stoppedEarly ? ' (provisional)' : '');
   var answered = data.answered || data.total;
@@ -707,7 +721,7 @@ function sendResultsEmail(data, breakdown, resultId) {
     threshold: threshold, breakdown: breakdown, missed: ilCleanMissed_(data.missed), stoppedEarly: data.stoppedEarly,
     meaning: meaning, verifyUrl: reportId ? verifyUrl : '',
     nextHtml: ilNextBlock_(nextTitle, IL_T.en.promo, nextLink, nextCta, extra, true),
-    footnote: reportId ? 'Anyone can check this Proficiency Report on the <a href="' + verifyUrl + '" style="color:#7d7084;">Ingleslegal verify page</a> with Report ID <b>' + reportId + '</b>. Ingleslegal exams are unsupervised online benchmarks of legal English, not an official credential.' : 'Keep this Result ID for your records. Questions? Reply to this email.'
+    footnote: blocked ? IL_T.en.wait : reportId ? 'Anyone can check this Proficiency Report on the <a href="' + verifyUrl + '" style="color:#7d7084;">Ingleslegal verify page</a> with Report ID <b>' + reportId + '</b>. Ingleslegal exams are unsupervised online benchmarks of legal English, not an official credential.' : 'Keep this Result ID for your records. Questions? Reply to this email.'
   });
   var strongest = breakdown.length ? breakdown[0] : null, growth = breakdown.length ? breakdown[breakdown.length - 1] : null;
   var subject = 'Your ' + tierName_(data.tier) + ' results: ' + data.percent + '% — ' + (passed ? 'PASSED' : 'Not yet passing') + (data.stoppedEarly ? ' (provisional)' : '');
@@ -719,6 +733,8 @@ function sendTranslationEmail_(data, breakdown, resultId) {
   var ex = TRANSLATION_EXAMS[data.tier];
   var passed = !!data.passed;
   var reportId = (passed && /^IL-[A-Z0-9]{1,5}-[A-Z2-9]{8}$/.test(String(data.certId || ''))) ? String(data.certId) : '';
+  var blocked = !!reportId && ilTooSoon_(data.email, data.tier);
+  if (blocked) reportId = '';
   var verifyUrl = IL_EXAM_BASE + 'verify.html' + (reportId ? '?id=' + reportId : '');
   var answered = data.answered || data.total;
   var threshold = 75;
@@ -741,7 +757,7 @@ function sendTranslationEmail_(data, breakdown, resultId) {
     threshold: threshold, breakdown: breakdown, missed: ilCleanMissed_(data.missed), stoppedEarly: data.stoppedEarly,
     meaning: meaning, verifyUrl: reportId ? verifyUrl : '',
     nextHtml: ilNextBlock_('La ruta ' + pw.name + ' abre en ' + month, IL_T.es.promo, WAITLIST_URL + '?pathway=' + ex.next, 'Avisarme cuando abra', extra, true),
-    footnote: reportId ? 'Cualquier persona puede verificar este Proficiency Report en la <a href="' + verifyUrl + '" style="color:#7d7084;">página de verificación de Ingleslegal</a> con el ID <b>' + reportId + '</b>.' : 'Guarde este ID de resultado para sus registros. ¿Preguntas? Responda a este correo.'
+    footnote: blocked ? IL_T.es.wait : reportId ? 'Cualquier persona puede verificar este Proficiency Report en la <a href="' + verifyUrl + '" style="color:#7d7084;">página de verificación de Ingleslegal</a> con el ID <b>' + reportId + '</b>.' : 'Guarde este ID de resultado para sus registros. ¿Preguntas? Responda a este correo.'
   });
   var strongest = breakdown.length ? breakdown[0] : null, growth = breakdown.length ? breakdown[breakdown.length - 1] : null;
   var subject = 'Sus resultados del examen de traducción (' + ex.level + '): ' + data.percent + '% — ' + (passed ? 'APROBADO' : 'Aún no aprobado') + (data.stoppedEarly ? ' (provisional)' : '');
@@ -754,6 +770,8 @@ function sendTranslationEmail_(data, breakdown, resultId) {
 function sendVocabResultsEmail(data, resultId) {
   var passed = Number(data.percent) >= 75;
   var vReportId = (passed && /^IL-[A-Z0-9]{1,5}-[A-Z2-9]{8}$/.test(String(data.certId || ''))) ? String(data.certId) : '';
+  var blocked = !!vReportId && ilTooSoon_(data.email, 'vocab:' + data.category);
+  if (blocked) vReportId = '';
   var verifyUrl = IL_EXAM_BASE + 'verify.html' + (vReportId ? '?id=' + vReportId : '');
   var categoryLabel = String(data.category || '').replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
   var variantLabel = data.variant === 'half' ? 'Half Exam' : String(data.variant || '').indexOf('full') !== -1 ? 'Full Exam' : ('Section ' + data.variant);
@@ -772,9 +790,38 @@ function sendVocabResultsEmail(data, resultId) {
     meaning: passed ? ('You have a solid command of ' + categoryLabel + ' vocabulary.' + (data.variant === 'half' ? ' Take the Full test in this category to earn your Proficiency Report.' : '')) : ('Vocabulary is the foundation of every proficiency level. Review the questions below, then retake this test or try another category.'),
     verifyUrl: vReportId ? verifyUrl : '',
     nextHtml: ilNextBlock_('Ready for the next step?', 'Take a proficiency exam (Intermediate, Advanced or Expert) to measure your full legal English and earn a shareable Proficiency Report.', IL_LINKS.exams, 'Choose your next exam', ilBtn_(IL_EXAM_BASE + 'vocabulary/quiz-standalone.html', 'Try another category', false), false),
-    footnote: vReportId ? 'Anyone can check this Proficiency Report on the <a href="' + verifyUrl + '" style="color:#7d7084;">Ingleslegal verify page</a> with Report ID <b>' + vReportId + '</b>.' : 'Keep this Result ID for your records. Questions? Reply to this email.'
+    footnote: blocked ? IL_T.en.wait : vReportId ? 'Anyone can check this Proficiency Report on the <a href="' + verifyUrl + '" style="color:#7d7084;">Ingleslegal verify page</a> with Report ID <b>' + vReportId + '</b>.' : 'Keep this Result ID for your records. Questions? Reply to this email.'
   });
   var subject = 'Your ' + categoryLabel + ' vocabulary results: ' + data.percent + '%';
   var plainText = 'Your vocabulary test results (' + categoryLabel + ', ' + variantLabel + '): ' + data.correct + '/' + data.total + ' (' + data.percent + '%)' + (vReportId ? '. Report ID: ' + vReportId + ' (verify: ' + verifyUrl + ')' : '. Result ID: ' + resultId) + '.';
   GmailApp.sendEmail(data.email, subject, plainText, { htmlBody: html, inlineImages: ilInlineImages_(), name: 'Ingleslegal Exams', from: 'exams@ingleslegal.com', replyTo: 'exams@ingleslegal.com' });
+}
+
+/* ===== One report-eligible attempt per exam every 24 hours =====
+   A pass earns a Proficiency Report only if the same email has no other finished attempt at the same exam
+   in the previous 24 hours. The current attempt (logged in the last few minutes) does not count. */
+var IL_REPORT_WAIT_HOURS = 24;
+var IL_CURRENT_ATTEMPT_MIN = 3;
+function ilTooSoon_(email, examKey) {
+  email = String(email || '').trim().toLowerCase();
+  examKey = String(examKey || '');
+  if (!email || !examKey) return false;
+  var ss = getSheets().ss;
+  var vocab = examKey.indexOf('vocab:') === 0;
+  var sh = ss.getSheetByName(vocab ? 'Vocabulary Results' : 'Final Results');
+  if (!sh || sh.getLastRow() < 2) return false;
+  var n = Math.min(sh.getLastRow() - 1, 3000);
+  var rows = sh.getRange(sh.getLastRow() - n + 1, 1, n, 5).getValues();
+  var now = Date.now(), from = now - IL_REPORT_WAIT_HOURS * 3600000, to = now - IL_CURRENT_ATTEMPT_MIN * 60000;
+  var key = vocab ? examKey.slice(6) : examKey;
+  for (var i = rows.length - 1; i >= 0; i--) {
+    var r = rows[i];
+    var ts = new Date(r[1]).getTime();
+    if (!(ts >= from)) continue;
+    if (ts > to) continue;
+    var rowEmail = String(vocab ? r[3] : r[4]).trim().toLowerCase();
+    var rowKey = String(vocab ? r[4] : r[2]);
+    if (rowEmail === email && rowKey === key) return true;
+  }
+  return false;
 }

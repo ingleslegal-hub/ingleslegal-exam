@@ -532,6 +532,7 @@
         document.getElementById('resultCategory').textContent = this.categoryLabel;
         const lv = this.levelFor(score);
         this.lastResult = { correct, score, level: lv.name };
+        this.reviewFull = score >= 75; // correct answers and explanations only after a pass
         document.getElementById('levelBadge').textContent = 'Level: ' + lv.name;
         document.getElementById('levelText').textContent = lv.text;
         document.getElementById('nextStepText').textContent = lv.next;
@@ -714,8 +715,10 @@
           if (a === q.answer_index) return;
           L.push('Q' + (i + 1) + ': ' + q.prompt);
           L.push('   Your answer: ' + (a === undefined ? 'Skipped' : q.options[a]));
-          L.push('   Correct answer: ' + q.options[q.answer_index]);
-          if (q.explanation) L.push('   Explanation: ' + q.explanation);
+          if (this.reviewFull) {
+            L.push('   Correct answer: ' + q.options[q.answer_index]);
+            if (q.explanation) L.push('   Explanation: ' + q.explanation);
+          }
         });
         const blob = new Blob([L.join('\n')], { type: 'text/plain' });
         const url = URL.createObjectURL(blob);
@@ -784,14 +787,14 @@
           userOpt.innerHTML = `<strong>Your answer:</strong> ${q.options[userAnswerIdx]}`;
           optsDiv.appendChild(userOpt);
         }
-        if (!isCorrect) {
+        if (!isCorrect && this.reviewFull) {
           const correctOpt = document.createElement('div');
           correctOpt.className = 'review-opt-correct';
           correctOpt.innerHTML = `<strong>Correct answer:</strong> ${q.options[q.answer_index]}`;
           optsDiv.appendChild(correctOpt);
         }
         div.appendChild(optsDiv);
-        if (q.explanation) {
+        if (q.explanation && (isCorrect || this.reviewFull)) {
           const expDiv = document.createElement('div');
           expDiv.className = 'review-explanation';
           expDiv.textContent = q.explanation;
@@ -809,6 +812,13 @@
         head.className = 'review-head';
         head.textContent = missed.length ? `Questions to review (${missed.length})` : 'You answered every question correctly.';
         container.appendChild(head);
+        if (missed.length && !this.reviewFull) {
+          const lock = document.createElement('div');
+          lock.className = 'review-head';
+          lock.style.cssText = 'font-weight:400;font-size:.9rem;border-left:3px solid #C9A96E;padding-left:10px';
+          lock.textContent = 'Correct answers and explanations unlock when you pass. Study these topics and try again tomorrow.';
+          container.appendChild(lock);
+        }
         missed.forEach(idx => container.appendChild(this.reviewItem(this.filteredQuestions[idx], idx)));
         if (right.length) {
           const d = document.createElement('details');
@@ -2811,10 +2821,22 @@ function downloadCertificateFile(){
 }
 function certRegister(D, webhookUrl){
   if(!webhookUrl) return;
+  // examKey lets the server allow one report-eligible attempt per exam every 24 hours.
+  const examKey = (typeof TIER_LABEL !== "undefined") ? TIER_LABEL : ((typeof app !== "undefined" && app && app.category) ? "vocab:" + app.category : "");
   fetch(webhookUrl, { method:"POST", headers:{"Content-Type":"text/plain"}, body: JSON.stringify({
-    type:"certificate", id:D.id, kind:D.kind, name:D.name, email:D.email, exam:D.exam, level:D.level,
+    type:"certificate", id:D.id, kind:D.kind, name:D.name, email:D.email, exam:D.exam, level:D.level, examKey: examKey,
     percent:D.pct, passMark:D.passMark, correct:D.correct, total:D.total, issuedAt:new Date().toISOString()
-  })}).catch(() => {});
+  })}).then(r => r.json()).then(j => {
+    if(!j || j.error !== "wait") return;
+    // A report was already possible for this exam in the last 24 hours: no report this time.
+    D._blocked = true;
+    const es = (typeof IL_CARD_LANG !== "undefined" && IL_CARD_LANG === "es");
+    const msg = es
+      ? '<div class="ct">Proficiency Report</div><div class="headline">Su informe estará disponible en 24 horas</div><p>Aprobó, pero ya presentó este examen en las últimas 24 horas. Su puntaje quedó registrado. Vuelva a presentarlo después de 24 horas para obtener un Proficiency Report verificable.</p>'
+      : '<div class="ct">Proficiency Report</div><div class="headline">Your report is available after 24 hours</div><p>You passed, but you already took this exam in the last 24 hours. Your score is recorded. Take the exam again after 24 hours to earn a verifiable Proficiency Report.</p>';
+    document.querySelectorAll(".certcard").forEach(c => { c.innerHTML = msg; });
+    document.querySelectorAll(".ilcard").forEach(c => { c.style.display = "none"; });
+  }).catch(() => {});
 }
 /* Shows the results-screen card and registers the certificate once. D must be complete. */
 function certCardHTML(D, webhookUrl){
