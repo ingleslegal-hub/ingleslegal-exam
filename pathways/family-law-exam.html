@@ -488,34 +488,36 @@ function discountHTML(){
     <div class="coderow"><code>${DISCOUNT_CODE}</code><button type="button" class="btn gold" onclick="copyText(DISCOUNT_CODE, this, 'Copy code')">Copy code</button></div>
   </div>`;
 }
-function shareText(pctText){ return "I scored " + pctText + " on the " + EXAM_NAME + " at Ingleslegal. Try it free: " + EXAM_URL; }
+function shareText(pctText){ return "I scored " + pctText + " on the " + EXAM_NAME + " at Ingleslegal. " + (_sharePassed && ilSharePageUrl() ? "See my verified result: " + ilSharePageUrl() : "Try it free: " + EXAM_URL); }
 function inviteText(){ return "I just took the free " + EXAM_NAME + " from Ingleslegal and thought you might want to try it: " + EXAM_URL; }
-let _sharePct = "", _shareMsg = "";
+let _sharePct = "", _shareMsg = "", _sharePassed = false;
+function shareUrl(){ return (_sharePassed && ilSharePageUrl()) || EXAM_URL; }
 function doShare(btn){
   const text = _shareMsg || shareText(_sharePct);
-  if(navigator.share){ navigator.share({ title: "Ingleslegal - " + EXAM_NAME, text: text, url: EXAM_URL }).catch(() => {}); }
+  if(navigator.share){ navigator.share({ title: "Ingleslegal - " + EXAM_NAME, text: text, url: shareUrl() }).catch(() => {}); }
   else { copyText(text, btn, "Share"); }
 }
 // LinkedIn's share link only takes a URL, so the post text is copied first for the candidate to paste.
 function shareLinkedIn(btn){
   copyText(_shareMsg || shareText(_sharePct), null, "");
-  window.open("https://www.linkedin.com/sharing/share-offsite/?url=" + encodeURIComponent(EXAM_URL), "_blank", "noopener");
+  ilOpenShare(ilLinkedInShareUrl(shareUrl()));
   if(btn){ btn.textContent = "Text copied: paste it into your post"; }
 }
 // passed: a completed, passing exam. It shares the score and shows above the next steps;
 // otherwise the box invites a colleague (no score) and shows after the next steps.
 function shareHTML(pctText, passed){
   _sharePct = pctText;
+  _sharePassed = !!passed;
   _shareMsg = passed ? shareText(pctText) : inviteText();
   const card = passed ? ilCardHTML() : "";
   const wa = "https://wa.me/?text=" + encodeURIComponent(_shareMsg);
   const mail = "mailto:?subject=" + encodeURIComponent("Free legal English exam from Ingleslegal") + "&body=" + encodeURIComponent(inviteText());
   return `<div class="sharebox">
     <div class="headline">${passed ? "Share your result" : "Invite a colleague"}</div>
-    <p>${passed ? (card ? "You passed. Share your result card on LinkedIn, and help a colleague find the free exam." : "You passed. Post your result on LinkedIn, and help a colleague find the free exam.") : "Know someone learning legal English? Send them the free exam."}</p>
+    <p>${passed ? (card ? "You passed. Share your result on LinkedIn: the post shows your personal score card. Then challenge a colleague to take the free exam." : "You passed. Post your result on LinkedIn, and help a colleague find the free exam.") : "Know someone learning legal English? Send them the free exam."}</p>
     ${card}
     <div class="sharerow">
-      <button type="button" class="btn ${card ? "ghost" : "gold"}" onclick="shareLinkedIn(this)">${card ? "Share the link on LinkedIn" : "Share on LinkedIn"}</button>
+      <button type="button" class="btn gold" onclick="shareLinkedIn(this)">Share on LinkedIn</button>
       <button type="button" class="btn ghost" onclick="doShare(this)">Share</button>
       <a class="btn ghost" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>
       <a class="btn ghost" href="${mail}">Email a colleague</a>
@@ -2831,10 +2833,15 @@ function downloadCertificateFile(){
 }
 function certRegister(D, webhookUrl){
   if(!webhookUrl) return;
-  fetch(webhookUrl, { method:"POST", headers:{"Content-Type":"text/plain"}, body: JSON.stringify({
+  // token: a secret only this browser knows; it lets the candidate upload their share card and choose how their name appears.
+  D._hook = webhookUrl; D._regStyle = _ilNameStyle;
+  D._reg = fetch(webhookUrl, { method:"POST", headers:{"Content-Type":"text/plain"}, body: JSON.stringify({
     type:"certificate", id:D.id, kind:D.kind, name:D.name, email:D.email, exam:D.exam, level:D.level,
-    percent:D.pct, passMark:D.passMark, correct:D.correct, total:D.total, issuedAt:new Date().toISOString()
+    percent:D.pct, passMark:D.passMark, correct:D.correct, total:D.total, issuedAt:new Date().toISOString(),
+    token: ilShareToken(D), nameStyle: _ilNameStyle, lang: IL_CARD_LANG, url: (typeof EXAM_URL !== "undefined" ? EXAM_URL : (typeof app !== "undefined" && app.EXAM_URL) || ""),
+    skills: (D.skills || []).map(s => ({ n: s.n, p: s.p }))
   })}).catch(() => {});
+  setTimeout(ilShareSync, 0);
 }
 /* Shows the results-screen card and registers the certificate once. D must be complete. */
 function certCardHTML(D, webhookUrl){
@@ -2926,12 +2933,15 @@ async function ilCardFonts(){
   if(!document.querySelector("link[data-il-card-fonts]")){
     const l = document.createElement("link"); l.rel = "stylesheet"; l.setAttribute("data-il-card-fonts", "1");
     l.href = "https://fonts.googleapis.com/css2?family=Archivo:wght@400;600&family=Spectral:wght@400&display=swap";
+    // The fonts can only load once this stylesheet has arrived, so wait for it first.
+    l._loaded = new Promise(r => { l.onload = r; l.onerror = r; });
     document.head.appendChild(l);
   }
+  const link = document.querySelector("link[data-il-card-fonts]");
   try{
     await Promise.race([
-      Promise.all(["400 80px Spectral", "600 40px Archivo", "400 40px Archivo"].map(f => document.fonts.load(f))),
-      new Promise(r => setTimeout(r, 2500))
+      (link._loaded || Promise.resolve()).then(() => Promise.all(["400 80px Spectral", "600 40px Archivo", "400 40px Archivo"].map(f => document.fonts.load(f)))),
+      new Promise(r => setTimeout(r, 3000))
     ]);
   }catch(e){}
 }
@@ -2974,7 +2984,7 @@ async function ilCardDraw(D){
   const ilShrink = (text, weight, size, min, family) => { x.font = weight + " " + size + "px " + family;
     while(size > min && x.measureText(String(text)).width > W - 2 * P){ size -= 1; x.font = weight + " " + size + "px " + family; } };
   if(_ilCardShowName){
-    x.fillStyle = CREAM; ilShrink(D.name, "400", 84, 60, SERIF); x.fillText(ilCardFit(x, D.name, W - 2 * P), P, 392);
+    x.fillStyle = CREAM; ilShrink(ilShareName(D.name), "400", 84, 60, SERIF); x.fillText(ilCardFit(x, ilShareName(D.name), W - 2 * P), P, 392);
     x.fillStyle = MUTED; ilShrink(D.exam, "400", 36, 27, SANS); x.fillText(ilCardFit(x, D.exam, W - 2 * P), P, 456);
     x.fillStyle = SOFT; x.font = "400 30px " + SANS; x.fillText(ilCardFit(x, D.level, W - 2 * P), P, 502);
   } else {
@@ -3027,17 +3037,18 @@ async function ilCardPrepare(){
   const D = ilCardData(), img = document.getElementById("ilCardImg"), hint = document.getElementById("ilCardHint");
   if(!D || !img) return;
   try{
-    const key = D.id + (_ilCardShowName ? ":name" : ":noname");
+    const key = D.id + ":" + _ilNameStyle;
     if(!_ilCardBlob || _ilCardId !== key){
       _ilCardBlob = null;
       const b = await ilCardDraw(D);
-      if(key !== D.id + (_ilCardShowName ? ":name" : ":noname")) return; // the box was toggled again meanwhile
+      if(key !== D.id + ":" + _ilNameStyle) return; // the box was toggled again meanwhile
       _ilCardBlob = b; _ilCardId = key;
     }
     if(img.src) URL.revokeObjectURL(img.src);
     img.src = URL.createObjectURL(_ilCardBlob);
     img.closest(".ilcard").classList.add("ready");
     if(hint) hint.textContent = "";
+    ilShareSync();
   }catch(e){
     const box = img.closest(".ilcard"); if(box) box.remove();
   }
@@ -3084,16 +3095,146 @@ function ilCardHTML(){
       + ".ilcard-side{flex:1;min-width:200px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}"
       + ".ilcard-hint{font-size:13px;line-height:1.5;opacity:.9}.ilcard-hint a{color:#C9A96E}"
       + ".ilcard-name{display:flex;gap:8px;align-items:center;font-size:14px;line-height:1.4;cursor:pointer;color:#F1EBDE}"
-      + ".ilcard-name input{width:16px;height:16px;margin:0;accent-color:#C9A96E;cursor:pointer}";
+      + ".ilcard-name{flex-wrap:wrap}.ilcard-name select{font:inherit;font-size:14px;padding:5px 8px;border-radius:6px;border:1px solid #C9A96E;background:#2A1A32;color:#F1EBDE;cursor:pointer}";
     document.head.appendChild(s);
   }
   setTimeout(ilCardPrepare, 0);
   const b = D.btn || { gold: "btn gold", ghost: "btn ghost" };
   return `<div class="ilcard"><img id="ilCardImg" alt="${IL_CARD_T.alt}"><div class="ilcard-side">`
-    + `<button type="button" class="${b.gold}" onclick="ilCardShare(this)">${IL_CARD_T.share}</button>`
+    + `<button type="button" class="${b.ghost}" onclick="ilCardShare(this)">${IL_CARD_T.share}</button>`
     + `<button type="button" class="${b.ghost}" onclick="ilCardDownload()">${IL_CARD_T.download}</button>`
-    + `<label class="ilcard-name"><input type="checkbox" id="ilCardName" ${_ilCardShowName ? "checked" : ""} onchange="ilCardToggleName(this)">${IL_CARD_T.name}</label>`
+    + `<label class="ilcard-name">${IL_SHARE_T.nameLabel} <select id="ilNameStyle" onchange="ilNameStyleChange(this)">`
+    + ["full", "short", "none"].map(v => `<option value="${v}"${_ilNameStyle === v ? " selected" : ""}>${IL_SHARE_T[v]}</option>`).join("") + `</select></label>`
     + `<div class="ilcard-hint" id="ilCardHint" aria-live="polite">${IL_CARD_T.wait}</div></div></div>`;
+}
+
+/* ---- Personal result page (share.ingleslegal.com) ----
+   A passed report gets its own public page whose link preview shows the candidate's score card.
+   The card image (1200x627) is drawn here and uploaded with the report's secret token. */
+const IL_SHARE_BASE = "https://share.ingleslegal.com/";
+const IL_SHARE_T = {
+  en: { eyebrow: "VERIFIED LEGAL ENGLISH PROFICIENCY", passed: "PASSED", verified: "Verified report", score: "SCORE",
+        report: "Report", cta: "Can you beat my score? Take the free exam →", someone: "Legal English Proficiency",
+        nameLabel: "Name on my card and link:", full: "Full name", short: "First name and last initial", none: "Don't show my name",
+        preparing: "Preparing your link…" },
+  es: { eyebrow: "DOMINIO VERIFICADO DE INGLÉS JURÍDICO", passed: "APROBADO", verified: "Informe verificado", score: "PUNTAJE",
+        report: "Informe", cta: "¿Puede superar mi puntaje? Presente el examen gratis →", someone: "Dominio de inglés jurídico",
+        nameLabel: "Nombre en mi tarjeta y enlace:", full: "Nombre completo", short: "Nombre e inicial del apellido", none: "No mostrar mi nombre",
+        preparing: "Preparando su enlace…" }
+}[IL_CARD_LANG];
+let _ilNameStyle = "full", _ilUpload = null, _ilUploadKey = "", _ilUploadDone = false;
+function ilShortName(n){
+  const p = String(n || "").trim().split(/\s+/).filter(Boolean);
+  return p.length < 2 ? (p[0] || "") : p[0] + " " + p[p.length - 1].charAt(0).toUpperCase() + ".";
+}
+function ilShareName(n){ return _ilNameStyle === "short" ? ilShortName(n) : String(n || ""); }
+function ilSharePageUrl(){ const D = ilCardData(); return D && IL_SHARE_BASE ? IL_SHARE_BASE + "r/" + D.id : ""; }
+function ilShareToken(D){
+  if(!D.token){
+    const a = new Uint8Array(18); (window.crypto || window.msCrypto).getRandomValues(a);
+    D.token = Array.from(a, b => b.toString(16).padStart(2, "0")).join("");
+  }
+  return D.token;
+}
+/* The 1200x627 link-preview card: same palette and fonts as the downloadable card. */
+async function ilOgDraw(D){
+  await ilCardFonts();
+  const W = 1200, H = 627, L = 64, T = IL_SHARE_T;
+  const BG = "#2A1A32", GOLD = "#C9A96E", CREAM = "#F1EBDE", MUTED = "#CFC2D6", SOFT = "#A898B4", TRACK = "#4A3657", LIGHT = "#E0C99A";
+  const SERIF = "Spectral, Georgia, serif", SANS = "Archivo, Arial, sans-serif";
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d");
+  x.fillStyle = BG; x.fillRect(0, 0, W, H);
+  // Soft arcs behind the score ring.
+  x.lineWidth = 3; x.strokeStyle = "rgba(110,90,121,.45)"; x.beginPath(); x.arc(930, 300, 280, Math.PI * .5, Math.PI * 1.5); x.stroke();
+  x.lineWidth = 5; x.strokeStyle = "rgba(169,113,63,.3)"; x.beginPath(); x.arc(930, 300, 225, Math.PI * .5, Math.PI * 1.5); x.stroke();
+  try{
+    const logo = await ilCardImg(IL_CARD_LOGO);
+    const lw = 330; x.drawImage(logo, L - 22, 24, lw, lw * logo.height / logo.width);
+  }catch(e){ x.fillStyle = GOLD; x.font = "600 44px " + SANS; x.fillText("Ingleslegal", L, 86); }
+  const maxW = 570;
+  const shrink = (text, weight, size, min, family) => { x.font = weight + " " + size + "px " + family;
+    while(size > min && x.measureText(String(text)).width > maxW){ size -= 1; x.font = weight + " " + size + "px " + family; } };
+  x.fillStyle = GOLD; x.font = "600 19px " + SANS;
+  if("letterSpacing" in x) x.letterSpacing = "4px";
+  x.fillText(ilCardFit(x, T.eyebrow, maxW), L, 196);
+  if("letterSpacing" in x) x.letterSpacing = "0px";
+  const showName = _ilNameStyle !== "none";
+  const big = showName ? ilShareName(D.name) : D.exam;
+  x.fillStyle = "#FFFFFF"; shrink(big, "400", 62, 40, SERIF); x.fillText(ilCardFit(x, big, maxW), L, 268);
+  let y = 318;
+  if(showName){ x.fillStyle = MUTED; shrink(D.exam, "400", 27, 20, SANS); x.fillText(ilCardFit(x, D.exam, maxW), L, y); y += 38; }
+  x.fillStyle = SOFT; x.font = "400 22px " + SANS; x.fillText(ilCardFit(x, D.level || "", maxW), L, y);
+  // PASSED pill and verified date.
+  const py = showName ? 392 : 360;
+  x.font = "600 20px " + SANS; if("letterSpacing" in x) x.letterSpacing = "2px";
+  const pw = x.measureText(T.passed).width + 44;
+  ilCardRound(x, L, py, pw, 44, 22); x.fillStyle = GOLD; x.fill();
+  x.fillStyle = BG; x.textBaseline = "middle"; x.fillText(T.passed, L + 22, py + 23);
+  if("letterSpacing" in x) x.letterSpacing = "0px";
+  x.fillStyle = LIGHT; x.font = "400 20px " + SANS; x.fillText("✓ " + T.verified + " · " + D.date, L + pw + 18, py + 23);
+  x.textBaseline = "alphabetic";
+  // Call to action.
+  x.font = "600 23px " + SANS;
+  const cw = x.measureText(T.cta).width + 56;
+  ilCardRound(x, L, 512, cw, 62, 10); x.fillStyle = GOLD; x.fill();
+  x.fillStyle = BG; x.textBaseline = "middle"; x.fillText(T.cta, L + 28, 544); x.textBaseline = "alphabetic";
+  // Score ring.
+  const cx = 930, cy = 280, r = 150, p = Math.max(0, Math.min(100, Number(D.pct) || 0));
+  x.beginPath(); x.arc(cx, cy, r + 30, 0, Math.PI * 2); x.fillStyle = "rgba(0,0,0,.16)"; x.fill();
+  x.lineWidth = 16; x.lineCap = "round";
+  x.strokeStyle = TRACK; x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.stroke();
+  x.strokeStyle = GOLD; x.beginPath(); x.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p / 100); x.stroke();
+  x.lineCap = "butt";
+  const score = ilCardPct(D.pct);
+  x.fillStyle = GOLD; x.textAlign = "center"; x.font = "400 " + (score.length > 4 ? 84 : 100) + "px " + SERIF; x.fillText(score, cx, cy + 22);
+  x.fillStyle = MUTED; x.font = "600 18px " + SANS; if("letterSpacing" in x) x.letterSpacing = "3px";
+  x.fillText(T.score, cx, cy + 62); if("letterSpacing" in x) x.letterSpacing = "0px";
+  x.fillStyle = SOFT; x.font = "400 18px " + SANS; x.fillText(T.report + " " + D.id, cx, 492);
+  x.textAlign = "left";
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error("toBlob")), "image/jpeg", 0.9));
+}
+function ilBlobToDataUrl(b){ return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); }); }
+/* Uploads the preview card (and the name choice) once the report is registered; again when the choice changes. */
+function ilShareSync(){
+  const D = ilCardData();
+  if(!D || !D._reg || !IL_SHARE_BASE) return Promise.resolve();
+  const style = _ilNameStyle, key = D.id + ":" + style;
+  if(key === _ilUploadKey && _ilUpload) return _ilUpload;
+  _ilUploadKey = key; _ilUploadDone = false;
+  const run = D._reg.then(async () => {
+    if(D._regStyle !== style && D._hook){
+      await fetch(D._hook, { method: "POST", headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({ type: "sharename", id: D.id, token: ilShareToken(D), nameStyle: style }) }).catch(() => {});
+      D._regStyle = style;
+    }
+    const img = await ilBlobToDataUrl(await ilOgDraw(D));
+    await fetch(IL_SHARE_BASE + "api/card", { method: "POST", headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({ id: D.id, token: ilShareToken(D), img: img }) });
+  }).catch(() => {}).then(() => { if(_ilUpload === run) _ilUploadDone = true; });
+  _ilUpload = run;
+  return run;
+}
+/* Opens a share link once the preview card is uploaded, so LinkedIn reads the finished preview.
+   The window opens straight away (inside the click) so pop-up blockers allow it. */
+function ilOpenShare(url){
+  const D = ilCardData();
+  if(!D || !D._reg || _ilUploadDone){ window.open(url, "_blank", "noopener"); return; }
+  const w = window.open("", "_blank");
+  if(!w){ window.open(url, "_blank", "noopener"); return; }
+  try{ w.document.write('<p style="font:16px system-ui,sans-serif;padding:24px">' + IL_SHARE_T.preparing + "</p>"); }catch(e){}
+  let gone = false;
+  const go = () => { if(gone) return; gone = true; try{ w.opener = null; }catch(e){} w.location.href = url; };
+  ilShareSync().then(go);
+  setTimeout(go, 8000);
+}
+function ilLinkedInShareUrl(u){ return "https://www.linkedin.com/sharing/share-offsite/?url=" + encodeURIComponent(u); }
+function ilNameStyleChange(sel){
+  _ilNameStyle = sel.value === "short" || sel.value === "none" ? sel.value : "full";
+  _ilCardShowName = _ilNameStyle !== "none";
+  const hint = document.getElementById("ilCardHint");
+  if(hint) hint.textContent = IL_CARD_T.wait;
+  ilCardPrepare();
 }
 </script>
 <!-- Site footer: contact and legal links (same block on every exam page) -->
