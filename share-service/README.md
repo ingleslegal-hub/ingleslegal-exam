@@ -8,12 +8,13 @@ score card. The page shows the score by area, a "Take the free exam" button and 
 
 ## How it works
 
-1. The exam page registers the report with the Apps Script webhook (`type: "certificate"`), including a random
-   token that only that browser knows (the sheet stores its SHA-256), the candidate's name choice and the score by area.
-2. The exam page draws the 1200x627 card and posts it to `/api/card` with the token. The service checks the token
-   against Apps Script (`?share=ID&token=...`) and keeps the image in the `CARDS` KV namespace.
-3. `/r/{id}` reads the report from Apps Script (`?share=ID`, cached 5 minutes) and serves the page with
-   Open Graph tags pointing to `/c/{id}.jpg`.
+1. When the result appears, the exam page draws the 1200x627 card and posts it to `/api/card` together with the
+   report details and a random token that only that browser knows. The service keeps both in the `CARDS` KV
+   namespace (key `r:{id}`, with the token's SHA-256). The page is ready in a second or two.
+2. A later upload for the same report (a new name choice) must bring the same token.
+3. In parallel, the page registers the report with Apps Script for the Certificates sheet, the verify page and
+   the email. Nobody waits for it.
+4. `/r/{id}` serves the page from KV. Reports issued before this fast path are read from Apps Script (`?share=ID`).
 
 Name choice: full name, first name and last initial, or no name. Reports issued before this feature show
 first name and last initial.

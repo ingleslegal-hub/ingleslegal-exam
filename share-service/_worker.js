@@ -4,10 +4,11 @@
    GET  /r/{reportId}      The candidate's personal result page. Its link preview (LinkedIn, WhatsApp...)
                            shows their own score card.
    GET  /c/{reportId}.jpg  The score card image (1200x627) for that preview.
-   POST /api/card          The exam page uploads the card it drew: { id, token, img: "data:image/jpeg;base64,..." }.
+   POST /api/card          The exam page uploads the card it drew and the report details, right when the result
+                           appears, so the page is ready in a second or two (no wait on Apps Script).
 
-   Report data comes from the exams Apps Script (?share=ID). Card images are kept in the KV namespace
-   bound as CARDS. Nothing here is secret: the token check happens in Apps Script. */
+   Reports and cards are kept in the KV namespace bound as CARDS. Reports issued before this fast path are
+   read from the exams Apps Script (?share=ID). Nothing here is secret. */
 
 const APPS_SCRIPT = "https://script.google.com/macros/s/AKfycbyLtcitp5MB6QoNl0jVXOCI7TPHot9Lj-wYJNosfrQZpnI5pmH2ECoX2Ytv5pVQt1f-/exec";
 const EXAMS_BASE = "https://ingleslegal-hub.github.io/ingleslegal-exam/";
@@ -81,15 +82,50 @@ export default {
   }
 };
 
-/* ---------- data ---------- */
+/* ---------- data ----------
+   Reports shared from the exam pages since the fast path live in KV under "r:{id}" as one JSON value:
+   { th: SHA-256 of the report's secret token, report: {...}, img: base64 card, type, v }.
+   Older reports (registered only in Apps Script) are read from ?share=ID, with their card under "card:{id}". */
 
-async function getReport(id, ctx, fresh) {
-  if (!ID_RE.test(id)) return { found: false };
+async function sha256Hex(s) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function shortName(n) {
+  const p = String(n || "").trim().split(/\s+/).filter(Boolean);
+  return p.length < 2 ? (p[0] || "") : p[0] + " " + p[p.length - 1].charAt(0).toUpperCase() + ".";
+}
+function displayName(r) {
+  return r.nameStyle === "full" ? String(r.name || "").trim() : r.nameStyle === "none" ? "" : shortName(r.name);
+}
+function str(v, max) { return String(v == null ? "" : v).replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max); }
+function num(v, lo, hi) { const n = Number(v); return isFinite(n) ? Math.max(lo, Math.min(hi, n)) : lo; }
+
+// Keeps only the fields the page needs, with sane sizes and ranges.
+function cleanReport(id, r) {
+  r = r || {};
+  const total = Math.round(num(r.total, 1, 500)), correct = Math.round(num(r.correct, 0, total));
+  return {
+    id, name: str(r.name, 80), nameStyle: ["full", "short", "none"].includes(r.nameStyle) ? r.nameStyle : "short",
+    exam: str(r.exam, 140), level: str(r.level, 100), kind: str(r.kind, 20),
+    percent: Math.round(num(r.percent, 0, 100) * 10) / 10, correct, total, passMark: 75,
+    skills: (Array.isArray(r.skills) ? r.skills : []).slice(0, 12)
+      .map(k => ({ n: str(k && k.n, 80), p: Math.round(num(k && k.p, 0, 100) * 10) / 10 })).filter(k => k.n),
+    url: /^https:\/\/[^\s"<>]+$/.test(String(r.url || "")) ? String(r.url).slice(0, 300) : "",
+    lang: r.lang === "es" ? "es" : "en",
+    issuedAt: isNaN(Date.parse(r.issuedAt)) ? new Date().toISOString() : new Date(r.issuedAt).toISOString()
+  };
+}
+
+async function getStored(id, env) {
+  if (!env.CARDS || !ID_RE.test(id)) return null;
+  return env.CARDS.get("r:" + id, { type: "json" });
+}
+
+async function getLegacyReport(id, ctx) {
   const cache = caches.default, key = new Request("https://share-cache.ingleslegal.internal/report/" + id);
-  if (!fresh) {
-    const hit = await cache.match(key);
-    if (hit) return hit.json();
-  }
+  const hit = await cache.match(key);
+  if (hit) return hit.json();
   const res = await fetch(APPS_SCRIPT + "?share=" + encodeURIComponent(id), { redirect: "follow" });
   if (!res.ok) throw new Error("apps script " + res.status);
   const data = await res.json();
@@ -100,11 +136,11 @@ async function getReport(id, ctx, fresh) {
   }
   return data;
 }
-async function forgetReport(id) {
-  await caches.default.delete(new Request("https://share-cache.ingleslegal.internal/report/" + id));
-}
 
-/* ---------- POST /api/card ---------- */
+/* ---------- POST /api/card ----------
+   { id, token, img: "data:image/jpeg;base64,...", report: {...} }
+   The first upload for a report claims it with its token; later uploads (a new name choice) must bring the same token.
+   Report IDs are random and the candidate's browser uploads within a second of the result, so nobody else can claim one. */
 
 async function uploadCard(request, env, ctx) {
   const h = cors(request);
@@ -117,45 +153,65 @@ async function uploadCard(request, env, ctx) {
   if (!ID_RE.test(id) || !/^[a-f0-9]{24,64}$/.test(token)) return json({ ok: false, error: "bad id" }, 400, h);
   const m = String(body.img || "").match(/^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)$/);
   if (!m) return json({ ok: false, error: "bad image" }, 400, h);
-  const bytes = Uint8Array.from(atob(m[2]), c => c.charCodeAt(0));
-  const isJpeg = bytes[0] === 0xFF && bytes[1] === 0xD8, isPng = bytes[0] === 0x89 && bytes[1] === 0x50;
-  if (bytes.length > MAX_IMG_BYTES || !(isJpeg || isPng)) return json({ ok: false, error: "bad image" }, 400, h);
-  // Only the browser that registered the report knows its token.
-  const res = await fetch(APPS_SCRIPT + "?share=" + encodeURIComponent(id) + "&token=" + encodeURIComponent(token), { redirect: "follow" });
-  const check = res.ok ? await res.json() : {};
-  if (!check.found || !check.tokenOk) return json({ ok: false, error: "not allowed" }, 403, h);
-  await env.CARDS.put("card:" + id, bytes, { metadata: { type: isJpeg ? "image/jpeg" : "image/png", v: Date.now() } });
-  await forgetReport(id); // the name style may have changed with this upload
+  const head = atob(m[2].slice(0, 8));
+  const isJpeg = head.charCodeAt(0) === 0xFF && head.charCodeAt(1) === 0xD8, isPng = head.charCodeAt(0) === 0x89 && head.charCodeAt(1) === 0x50;
+  if (m[2].length * 0.75 > MAX_IMG_BYTES || !(isJpeg || isPng)) return json({ ok: false, error: "bad image" }, 400, h);
+  // Exam pages cached from before the fast path send no report: check them with Apps Script as before.
+  if (!body.report) {
+    const res = await fetch(APPS_SCRIPT + "?share=" + encodeURIComponent(id) + "&token=" + encodeURIComponent(token), { redirect: "follow" });
+    const check = res.ok ? await res.json() : {};
+    if (!check.found || !check.tokenOk) return json({ ok: false, error: "not allowed" }, 403, h);
+    const bytes = Uint8Array.from(atob(m[2]), c => c.charCodeAt(0));
+    await env.CARDS.put("card:" + id, bytes, { metadata: { type: isJpeg ? "image/jpeg" : "image/png", v: Date.now() } });
+    await caches.default.delete(new Request("https://share-cache.ingleslegal.internal/report/" + id));
+    return json({ ok: true, url: new URL(request.url).origin + "/r/" + id }, 200, h);
+  }
+  const report = cleanReport(id, body.report);
+  if (report.percent < report.passMark) return json({ ok: false, error: "only passed reports are shared" }, 400, h);
+  const th = await sha256Hex(token);
+  const prev = await env.CARDS.get("r:" + id, { type: "json" });
+  if (prev && prev.th !== th) return json({ ok: false, error: "not allowed" }, 403, h);
+  // Keep the first issue date: a later name change does not re-date the report.
+  if (prev && prev.report && prev.report.issuedAt) report.issuedAt = prev.report.issuedAt;
+  await env.CARDS.put("r:" + id, JSON.stringify({ th, report, img: m[2], type: isJpeg ? "image/jpeg" : "image/png", v: Date.now() }));
   return json({ ok: true, url: new URL(request.url).origin + "/r/" + id }, 200, h);
 }
 
 /* ---------- GET /c/{id}.jpg ---------- */
 
 async function cardImage(id, env) {
+  const cacheHdr = { "Cache-Control": "public, max-age=300" };
+  const stored = await getStored(id, env);
+  if (stored && stored.img) {
+    const bytes = Uint8Array.from(atob(stored.img), c => c.charCodeAt(0));
+    return new Response(bytes, { headers: Object.assign({ "Content-Type": stored.type || "image/jpeg" }, cacheHdr) });
+  }
   if (ID_RE.test(id) && env.CARDS) {
     const { value, metadata } = await env.CARDS.getWithMetadata("card:" + id, { type: "arrayBuffer" });
-    if (value) {
-      return new Response(value, { headers: {
-        "Content-Type": (metadata && metadata.type) || "image/jpeg", "Cache-Control": "public, max-age=300"
-      } });
-    }
+    if (value) return new Response(value, { headers: Object.assign({ "Content-Type": (metadata && metadata.type) || "image/jpeg" }, cacheHdr) });
   }
   const fb = await fetch(FALLBACK_IMG);
-  return new Response(fb.body, { status: fb.ok ? 200 : 404, headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=300" } });
+  return new Response(fb.body, { status: fb.ok ? 200 : 404, headers: Object.assign({ "Content-Type": "image/png" }, cacheHdr) });
 }
 
 /* ---------- GET /r/{id} ---------- */
 
 async function reportPage(id, url, env, ctx) {
-  const d = await getReport(id, ctx, url.searchParams.has("fresh"));
-  const t = T[d && d.lang === "es" ? "es" : "en"];
+  if (!ID_RE.test(id)) return html(notFoundPage(T.en), 404);
+  const stored = await getStored(id, env);
+  if (stored && stored.report) {
+    const r = stored.report;
+    const d = Object.assign({}, r, { found: true, name: displayName(r) });
+    return html(resultPage(d, T[r.lang === "es" ? "es" : "en"], url.origin, stored.v || 1));
+  }
+  const d = await getLegacyReport(id, ctx);
   if (!d || !d.found) return html(notFoundPage(T.en), 404);
   let ver = 0;
   if (env.CARDS) {
     const meta = await env.CARDS.getWithMetadata("card:" + id, { type: "stream" });
     if (meta.value) { ver = (meta.metadata && meta.metadata.v) || 1; meta.value.cancel(); }
   }
-  return html(resultPage(d, t, url.origin, ver));
+  return html(resultPage(d, T[d.lang === "es" ? "es" : "en"], url.origin, ver));
 }
 
 function pct(p) { return (Math.round(Number(p) * 10) / 10) + "%"; }
